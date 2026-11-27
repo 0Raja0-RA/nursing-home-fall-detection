@@ -139,7 +139,9 @@ async def tunggu_giliran(sesi: SesiKamera) -> None:
         await asyncio.sleep(tunggu)
 
 
-def _baca_jpeg(jpeg: bytes) -> Optional[np.ndarray]:
+def baca_jpeg(jpeg: bytes) -> Optional[np.ndarray]:
+    """Decode JPEG dari browser; gambar yang lebih lebar dari LEBAR_MAKS diperkecil dulu.
+    Dipakai juga oleh kamera HP (kamera_hp.py)."""
     gambar = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if gambar is None:
         return None
@@ -176,7 +178,7 @@ async def analisis(sesi: SesiKamera, jpeg: bytes) -> None:
     """Analisis satu gambar, kirim hasilnya, dan kabarkan alarm bila baru terkonfirmasi."""
     s = get_settings()
     sesi.terakhir_analisis = time.monotonic()
-    gambar = await asyncio.to_thread(_baca_jpeg, jpeg)
+    gambar = await asyncio.to_thread(baca_jpeg, jpeg)
     if gambar is None:
         await _kabari(sesi, {"event": "galat", "data": {"pesan": "Gambar dari kamera tidak terbaca."}})
         return

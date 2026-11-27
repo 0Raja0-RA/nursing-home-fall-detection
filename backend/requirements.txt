@@ -24,7 +24,12 @@ pydantic-settings>=2.0.0
 httpx>=0.27.0
 
 # ---- QR untuk launcher pameran (tools/pameran.py) ----------
+# Dipakai juga oleh dialog Sambungkan HP di Daftar Kamera.
 segno>=1.6.0
+
+# ---- HTTPS untuk HP di jaringan yang sama (Sambungkan HP) --
+# Membuat sertifikat buatan sendiri, karena browser HP hanya membuka kamera di https.
+cryptography>=42.0.0
 
 # ---- ML / Computer Vision ---------------------------------
 ultralytics>=8.2.0

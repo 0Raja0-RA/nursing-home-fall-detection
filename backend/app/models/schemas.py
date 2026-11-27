@@ -396,6 +396,75 @@ class ScanResponse(BaseModel):
     candidates: list[ScanCandidate]
 
 
+# ---- Kamera HP lewat QR ("Sambungkan HP") ------------------
+
+class KodeSambungRequest(BaseModel):
+    """Body POST /api/sambung/kode. `dasar` diisi bila tim menulis alamat laptop sendiri."""
+    dasar: Optional[str] = Field(None, max_length=200, description="Mis. 192.168.1.5:8443")
+
+
+class AlamatSambung(BaseModel):
+    url: str = Field(..., description="Alamat dasar, mis. https://192.168.1.5:8443")
+    jenis: Literal["isian", "atur", "internet", "lan"]
+    keterangan: str
+    tautan: str = Field(..., description="Alamat halaman sambung lengkap dengan kodenya")
+    qr: str = Field(..., description="QR tautan itu sebagai data URI SVG")
+
+
+class KodeSambungResponse(BaseModel):
+    kode: str
+    berlaku_detik: int
+    alamat: list[AlamatSambung]
+    https_lan: bool = Field(..., description="Pendengar HTTPS untuk HP di jaringan yang sama sedang berjalan")
+    catatan: str = Field("", description="Kenapa HP di jaringan yang sama belum bisa menyambung, bila ada")
+
+
+class GrupTelegramResponse(BaseModel):
+    """GET /api/sambung/telegram. Tautan dan QR hanya dikirim bila tautannya bisa dipakai."""
+    tersedia: bool = Field(..., description="TELEGRAM_LINK_GRUP berisi tautan undangan grup")
+    tautan: Optional[str] = None
+    qr: Optional[str] = Field(None, description="QR tautan itu sebagai data URI SVG")
+    bot_siap: bool = Field(..., description="TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID terisi")
+    catatan: str = Field("", description="Kenapa tautan di backend/.env tidak dipakai, bila ada")
+
+
+class PerangkatInfo(BaseModel):
+    """Satu HP atau browser yang terdaftar lewat QR."""
+    id: str
+    nama: str
+    model: str = ""
+    source: str = Field(..., description='Nilai field source untuk kamera: "perangkat:<id>"')
+    tersambung: bool = Field(..., description="Mengirim gambar dalam beberapa detik terakhir")
+    detik_terakhir: Optional[float] = Field(None, description="Detik sejak gambar terakhir; kosong bila belum pernah")
+    kamera_id: Optional[str] = Field(None, description="Kamera di Daftar Kamera yang memakai perangkat ini")
+    kamera_nama: Optional[str] = None
+
+
+class DaftarHPRequest(BaseModel):
+    kode: str = Field(..., min_length=1, max_length=64)
+    nama: str = Field("", max_length=200)
+    model: str = Field("", max_length=200)
+
+
+class DaftarHPResponse(BaseModel):
+    id: str
+    rahasia: str = Field(..., description="Hanya dikirim sekali; halaman menyimpannya di localStorage")
+    nama: str
+    fps: float
+
+
+class KeadaanHP(BaseModel):
+    """Jawaban untuk halaman HP setiap mengirim gambar atau mengganti nama."""
+    status: Literal["menunggu", "dipakai"]
+    kamera: Optional[str] = Field(None, description="Nama kamera di Daftar Kamera, bila sudah dipakai")
+    nama: str
+    fps: float
+
+
+class NamaHPRequest(BaseModel):
+    nama: str = Field(..., max_length=200)
+
+
 # ---- Settings ----------------------------------------------
 
 class MetrikInsiden(BaseModel):

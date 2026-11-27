@@ -49,9 +49,9 @@ Isi `backend/app/` dipisah menurut siapa yang memiliki state:
 Perintah di bawah untuk **Windows PowerShell**, dijalankan dari **root repo**, dan sudah
 diuji pada clone baru.
 
-> Pakai branch **`integration`** kalau ingin menjalankan sistemnya. Branch `backend`
-> hanya memuat sisi backend; frontend di dalamnya versi lama dan belum punya halaman
-> Daftar Kamera maupun Pemantauan.
+> Pakai branch **`main`** (bawaan saat clone) kalau ingin menjalankan sistemnya. Branch
+> `integration` dan `frontend` tertinggal dari `main`, dan branch `backend` hanya memuat
+> sisi backend dengan frontend versi lama.
 
 ### Yang harus terpasang lebih dulu
 
@@ -211,6 +211,19 @@ dan bisa dikirim ulang dari detail insiden di Riwayat Insiden.
 Tombol **Buka dashboard** di pesan hanya muncul kalau `DASHBOARD_URL` diisi di
 `backend/.env` dengan alamat yang bisa dibuka dari HP perawat.
 
+**QR grup untuk HP penerima alarm.** Isi `TELEGRAM_LINK_GRUP` di `backend/.env` dengan tautan
+undangan grup itu (bentuknya `https://t.me/+…`). Dialog **Daftar Kamera → Sambungkan HP** lalu
+menampilkan QR-nya di langkah **3. Terima alarm di Telegram**: HP yang memindainya diajak masuk
+grup. Tautannya harus menuju grup yang sama dengan `TELEGRAM_CHAT_ID`. Siapa pun yang memegang
+tautan itu bisa masuk grup, jadi jangan menulisnya di kode, dokumen yang ikut git, foto, atau
+video, dan pilih tautan yang butuh persetujuan admin bila QR-nya dilihat orang di luar tim.
+
+**Menjalankan di laptop lain** (misalnya penguji menjalankan repo sendiri): buat bot dan grup
+sendiri, jangan meminjam token tim. Satu token bot hanya bisa dilayani satu backend yang
+menyala; backend kedua menerima `409` dari Telegram, sehingga tombol di pesan dari salah satu
+backend tidak bekerja. Memakai `TELEGRAM_CHAT_ID` tim juga berarti foto kejadian dari laptop
+itu masuk ke grup tim. Tanpa Telegram, alarm tetap tampil dan berbunyi di dashboard.
+
 ### 6. (Opsional) Training ulang model
 
 ```powershell
@@ -248,7 +261,12 @@ dashboard dan API berada di satu alamat.
 2. Siapkan sumber kamera. Webcam laptop tidak bisa dibuka dari dalam Docker di Windows, jadi
    pilih salah satu:
    - taruh video di `deployment/video/` dan isi `CAMERA_SOURCE=/app/video/<nama>.mp4`;
-   - pakai kamera HP lewat aplikasi IP Webcam: `CAMERA_SOURCE=http://<ip-hp>:8080/video`.
+   - pakai kamera HP lewat aplikasi IP Webcam: `CAMERA_SOURCE=http://<ip-hp>:8080/video`;
+   - setelah container menyala, sambungkan HP atau webcam laptop lewat browser dari
+     **Daftar Kamera → Sambungkan HP** (lihat [HP sebagai kamera lewat QR](#hp-sebagai-kamera-lewat-qr)).
+     Isi dulu `ALAMAT_HP=<IP-laptop>:8443` di `deployment/.env`, karena container tidak bisa
+     membaca IP laptop. Untuk webcam laptop, pakai tautan **Pakai webcam laptop ini lewat
+     browser** di bagian "QR tidak terbuka di HP?" dialog itu.
 3. Jalankan:
 
    ```bash
@@ -274,7 +292,8 @@ Catatan:
 ## API Endpoints
 
 Semua endpoint wajib login, kecuali health check, `/api/auth/status`, `/api/auth/login`,
-`/api/auth/pengunjung`, dan `/api/auth/logout`. Pengunjung hanya boleh memakai GET. Rincian parameter dan contoh jawaban ada di
+`/api/auth/pengunjung`, `/api/auth/logout`, serta halaman `/sambung` dan `/api/hp/*` yang dipakai
+HP kamera dengan kode QR atau rahasia HP-nya. Pengunjung hanya boleh memakai GET. Rincian parameter dan contoh jawaban ada di
 [docs/api.md](docs/api.md).
 
 | Method | Endpoint                     | Description                                        |
@@ -315,6 +334,12 @@ Semua endpoint wajib login, kecuali health check, `/api/auth/status`, `/api/auth
 | GET    | `/api/cameras/{id}/snapshot` | Satu gambar terakhir, untuk gambar mini             |
 | GET    | `/api/cameras/devices`       | Kamera lokal (webcam, Iriun) beserta namanya        |
 | POST   | `/api/cameras/scan`          | Pindai subnet lokal untuk mencari kamera IP         |
+| POST   | `/api/sambung/kode`          | Kode dan QR untuk menyambungkan HP sebagai kamera   |
+| GET    | `/api/sambung/perangkat`     | HP terdaftar, tersambung atau tidak, dan kameranya  |
+| GET    | `/api/sambung/perangkat/{id}/gambar` | Gambar terakhir HP, untuk pratinjau        |
+| DELETE | `/api/sambung/perangkat/{id}` | Lupakan HP yang tidak dipakai kamera               |
+| GET    | `/api/sambung/telegram`      | QR undangan grup Telegram dari `TELEGRAM_LINK_GRUP` |
+| POST   | `/api/hp/daftar`, `bingkai`, `nama`, `putus` | Untuk halaman `/sambung` di HP, tanpa login |
 | GET    | `/api/settings/`             | Konfigurasi aktif + daftar model yang tersedia      |
 | PUT    | `/api/settings/threshold`    | Update threshold durasi (disimpan, diteruskan ke kamera) |
 | PUT    | `/api/settings/mode`         | Ganti model detektor (`bbox` / `pose`)              |
@@ -359,6 +384,7 @@ lalu me-restart server.
 | IP Webcam (Android) | `http://IP-HP:8080/video` | jangan lupa `/video` di belakang |
 | RTSP / CCTV | `rtsp://IP:554/...` | |
 | File video | path ke `.mp4` | untuk uji ulang yang bisa diulang persis |
+| HP lewat QR, tanpa aplikasi | `perangkat:hp-xxxxxx` | dibuat oleh **Sambungkan HP**, lihat di bawah |
 
 Hal yang perlu diketahui:
 
@@ -375,6 +401,53 @@ Hal yang perlu diketahui:
   beban secara linear.
 - `CAMERA_SOURCE` di `run-backend.bat` hanya dipakai untuk membuat kamera **pertama** saat
   database masih kosong. Setelah itu diabaikan.
+
+### HP sebagai kamera lewat QR
+
+HP di Wi-Fi yang sama bisa menjadi kamera lewat browsernya, tanpa aplikasi. Setiap HP
+menulis namanya sendiri, jadi di laptop terlihat jelas mana HP Anda dan mana HP orang lain.
+
+1. Di **Daftar Kamera**, tekan **Sambungkan HP**. Dialog menampilkan QR yang berganti sendiri
+   tiap 10 menit.
+2. Pindai QR itu dengan kamera HP. Halaman di HP meminta nama HP (misalnya "HP Bu Rina");
+   nama itulah yang tampil di laptop.
+3. Tekan **Mulai kamera** di HP, lalu izinkan kamera.
+4. Di laptop, HP itu muncul di bagian **Pilih HP Anda** dengan nama, jenis HP, dan gambar
+   kecilnya. Tekan **Pakai sebagai kamera** pada HP Anda. Kameranya langsung masuk Daftar
+   Kamera dengan video buram (ubah lewat **Atur**), lalu alarm, riwayat, dan Telegram
+   berjalan seperti kamera lain.
+5. Bila `TELEGRAM_LINK_GRUP` diisi (lihat [langkah Telegram](#5-opsional-notifikasi-telegram)),
+   dialog yang sama menampilkan QR grup Telegram di **Terima alarm di Telegram**. Pindai dengan
+   HP yang ingin menerima alarm. QR ini tidak berganti.
+
+Yang perlu diketahui:
+
+- **Peringatan sertifikat.** Browser hanya mau membuka kamera di alamat https, jadi backend
+  menyalakan pendengar https kedua di port 8443 dengan sertifikat buatan laptop itu sendiri
+  (disimpan di `backend/tls/`, tidak ikut git). HP memperingatkan sekali: di Chrome pilih
+  **Lanjutan**, lalu lanjutkan ke alamat itu; di Safari pilih **Tampilkan Detail**, lalu
+  kunjungi situs web ini. Pendengar ini hanya melayani halaman HP (`/sambung` dan
+  `/api/hp/*`), bukan dashboard.
+- **Izin firewall.** Saat backend pertama menyala, Windows bisa menanyakan izin jaringan untuk
+  Python. Izinkan, termasuk jaringan publik bila Wi-Fi rumah tercatat sebagai publik.
+- **Wi-Fi kampus atau kantor** sering memblokir sambungan antarperangkat. Nyalakan hotspot di
+  HP, sambungkan laptop ke hotspot itu, lalu buat QR baru.
+- **Layar HP harus tetap menyala** dengan halaman itu terbuka; HP yang terkunci berhenti
+  mengirim gambar dan kameranya terbaca Terputus. Sambungkan HP ke charger.
+- **IP laptop berganti** (misalnya pindah jaringan): HP harus memindai QR baru dan tercatat
+  sebagai HP baru, yang perlu dipilih lagi dengan **Pakai sebagai kamera**.
+- Pengaturan di `backend/.env`, semuanya opsional: `HP_HTTPS_PORT` (bawaan 8443; `0`
+  mematikan pendengar https), `ALAMAT_HP` (alamat untuk QR bila IP yang terbaca salah),
+  `HP_FPS` (6 gambar per detik), `HP_MAKS` (6 HP terdaftar), `HP_KODE_MENIT` (10).
+
+**HP lewat kabel USB.** Halaman QR butuh jaringan yang sama. Untuk kabel USB, HP harus
+tampil sebagai webcam di Windows, lalu dipilih lewat **Cari kamera** seperti webcam biasa
+(sumber `1`, `2`, ...):
+
+- sebagian HP Android 14 ke atas (misalnya Pixel) punya mode USB **Webcam** bawaan: sambungkan
+  kabel, buka notifikasi USB di HP, lalu pilih Webcam;
+- HP lain memakai aplikasi seperti Iriun atau DroidCam, yang terpasang di HP dan di laptop dan
+  bisa tersambung lewat kabel.
 
 ---
 

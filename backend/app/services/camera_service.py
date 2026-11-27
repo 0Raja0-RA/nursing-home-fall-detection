@@ -154,6 +154,12 @@ def validasi_sumber(source: str, batas: float = 3.0) -> tuple[bool, str]:
     if not source:
         return False, "Sumber kamera kosong."
 
+    # HP yang disambungkan lewat QR (kamera_hp). Import di sini karena kamera_hp
+    # mewarisi CameraService dari modul ini.
+    if source.startswith("perangkat:"):
+        from app.services import kamera_hp
+        return kamera_hp.validasi(source)
+
     # Webcam lokal: satu-satunya cara memastikan adalah mencoba membukanya.
     if source.isdigit():
         cap = cv2.VideoCapture(int(source))
@@ -202,6 +208,10 @@ def tes_koneksi(source: str, rotate: int = 0, batas: float = 4.0) -> dict:
     Returns: {ok, pesan, lebar, tinggi, fps, detik_gambar_pertama, jpeg (bytes)}.
     """
     import time as _time
+
+    if source.strip().startswith("perangkat:"):
+        from app.services import kamera_hp
+        return kamera_hp.tes(source, rotate)
 
     ok, alasan = validasi_sumber(source)
     if not ok:

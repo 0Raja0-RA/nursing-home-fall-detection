@@ -53,8 +53,10 @@ COPY --from=dashboard /app/frontend/dist /app/frontend/dist
 ENV DATABASE_URL=sqlite+aiosqlite:////app/data/fall_detection.db \
     KLIP_DIR=/app/data/klip \
     YOLO_CONFIG_DIR=/app/data/ultralytics \
+    HP_TLS_DIR=/app/data/tls \
     DEBUG=false
 RUN mkdir -p /app/data
 
-EXPOSE 8000
+# 8443: pendengar HTTPS untuk HP yang menjadi kamera lewat QR (Sambungkan HP).
+EXPOSE 8000 8443
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

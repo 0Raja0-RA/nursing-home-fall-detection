@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Jadikan HP ini kamera · FallDetect</title>
+<style>
+  /* Halaman berdiri sendiri: dibuka HP lewat QR dari dialog Sambungkan HP, juga saat dashboard
+     tidak dibuild. Warna mengikuti dashboard (slate, hijau hanya untuk tombol utama dan tanda
+     selesai, biru untuk info), huruf terkecil 13 px, kontras AA di kedua tema. */
+  :root {
+    color-scheme: light dark;
+    --latar: #f1f5f9;
+    --kartu: #ffffff;
+    --teks: #0f172a;
+    --teks-2: #475569;
+    --garis: #cbd5e1;
+    --utama: #047857;
+    --utama-tekan: #065f46;
+    --info: #1e40af;
+    --selesai: #047857;
+    --fokus: #2563eb;
+    --layar: #020617;
+    --layar-teks: #e2e8f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --latar: #020617;
+      --kartu: #0f172a;
+      --teks: #f1f5f9;
+      --teks-2: #b0bfd5;
+      --garis: #334155;
+      --info: #bfdbfe;
+      --selesai: #34d399;
+      --fokus: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--latar);
+    color: var(--teks);
+    font-family: "Inter Variable", Inter, "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  main {
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    display: grid;
+    gap: 16px;
+  }
+  .merek { margin: 0; font-size: 14px; font-weight: 600; color: var(--teks-2); }
+  h1 { margin: 2px 0 4px; font-size: 22px; line-height: 1.25; font-weight: 700; }
+  .kecil { margin: 0; font-size: 14px; color: var(--teks-2); }
+  .layar {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 58vh;
+    margin: 0 auto;
+    background: var(--layar);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .layar video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .layar .kosong {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 16px; text-align: center; color: var(--layar-teks); font-size: 15px;
+  }
+  .ikon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ikon-besar { width: 32px; height: 32px; }
+  .status { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-size: 15px; }
+  .status .ikon { margin-top: 2px; color: var(--teks-2); }
+  .status[data-jenis="info"] .ikon { color: var(--info); }
+  .status[data-jenis="selesai"] .ikon { color: var(--selesai); }
+  .masalah {
+    margin: 0; padding: 12px 14px;
+    border: 1px dashed var(--teks-2); border-radius: 12px;
+    background: var(--kartu); font-size: 15px;
+  }
+  .masalah b { display: block; margin-bottom: 2px; }
+  .kartu { background: var(--kartu); border: 1px solid var(--garis); border-radius: 16px; padding: 16px; display: grid; gap: 12px; }
+  label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; }
+  input {
+    font: inherit; font-weight: 400; font-size: 16px;
+    min-height: 48px; width: 100%; padding: 0 14px;
+    color: var(--teks); background: var(--latar);
+    border: 1px solid var(--garis); border-radius: 12px;
+  }
+  .tombol {
+    font: inherit; font-weight: 600; font-size: 16px;
+    min-height: 48px; width: 100%; padding: 0 20px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border-radius: 12px; cursor: pointer;
+  }
+  .utama { background: var(--utama); color: #ffffff; border: 0; }
+  .utama:hover, .utama:active { background: var(--utama-tekan); }
+  .netral { background: transparent; color: var(--teks); border: 1px solid var(--garis); }
+  .tombol:disabled { opacity: .6; cursor: default; }
+  input:focus-visible, .tombol:focus-visible, summary:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+  .baris { display: grid; gap: 8px; }
+  ol, ul { margin: 0; padding-left: 22px; display: grid; gap: 4px; font-size: 15px; }
+  details { font-size: 15px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+  details ul { margin-top: 4px; color: var(--teks-2); }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: no-preference) {
+    .tombol { transition: background-color .15s ease; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="merek">FallDetect</p>
+    <h1>Jadikan HP ini kamera</h1>
+    <p class="kecil">Gambar dikirim ke laptop di <span id="alamat"></span>. Tidak ada gambar yang disimpan di HP ini.</p>
+  </header>
+
+  <div class="layar" id="layar">
+    <video id="video" playsinline muted autoplay hidden></video>
+    <div class="kosong" id="kosong">
+      <svg class="ikon ikon-besar" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      <span id="teks-kosong">Kamera belum dinyalakan.</span>
+    </div>
+  </div>
+
+  <p class="status" id="status" role="status" aria-live="polite" hidden>
+    <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+    <span id="teks-status"></span>
+  </p>
+
+  <div class="masalah" id="masalah" role="alert" hidden><b id="judul-masalah"></b><span id="isi-masalah"></span></div>
+
+  <ol id="langkah">
+    <li>Tulis nama HP ini, supaya Anda mengenalinya di laptop.</li>
+    <li>Tekan Mulai kamera, lalu izinkan kamera.</li>
+    <li>Di laptop, tekan Pakai sebagai kamera pada nama HP ini.</li>
+  </ol>
+
+  <form class="kartu" id="form-nama" autocomplete="off">
+    <label>Nama HP ini
+      <input id="nama" name="nama" maxlength="60" enterkeyhint="done" placeholder="Contoh: HP Bu Rina">
+    </label>
+    <p class="kecil">Nama ini yang tampil di laptop.</p>
+  </form>
+
+  <div class="baris">
+    <button type="button" class="tombol utama" id="mulai">
+      <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      <span id="teks-mulai">Mulai kamera</span>
+    </button>
+    <button type="button" class="tombol netral" id="ganti" hidden>
+      <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><circle cx="12" cy="12" r="3"/><path d="m18 22-3-3 3-3"/><path d="m6 2 3 3-3 3"/></svg>
+      <span id="teks-ganti">Pakai kamera depan</span>
+    </button>
+    <button type="button" class="tombol netral" id="berhenti" hidden>
+      <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/></svg>
+      Berhenti
+    </button>
+  </div>
+
+  <details>
+    <summary>Tips memasang HP</summary>
+    <ul>
+      <li>Letakkan HP berdiri dan diam, menghadap seluruh ruang. Kamera belakang biasanya lebih tajam.</li>
+      <li>Sambungkan ke charger: mengirim gambar terus-menerus menghabiskan baterai.</li>
+      <li>Layar harus tetap menyala dan halaman ini tetap terbuka. Bila layar mati, laptop menandai kamera ini Terputus.</li>
+    </ul>
+  </details>
+</main>
+
+<canvas id="kanvas" hidden></canvas>
+
+<script type="module">
+  const KUNCI = 'falldetect-hp';
+  const $ = (id) => document.getElementById(id);
+  const video = $('video');
+  const kanvas = $('kanvas');
+  const konteks = kanvas.getContext('2d');
+
+  const PESAN = {
+    'tidak-aman': ['Kamera tidak bisa dibuka di alamat ini.', 'Browser hanya membuka kamera di alamat https. Pindai QR dari laptop; alamatnya diawali https.'],
+    'tanpa-kode': ['HP ini belum terdaftar.', 'Di laptop, buka Daftar Kamera, tekan Sambungkan HP, lalu pindai QR-nya dengan kamera HP ini.'],
+    ditolak: ['Izin kamera ditolak.', 'Izinkan kamera untuk situs ini: ketuk ikon di samping alamat, buka izin atau setelan situs, lalu nyalakan Kamera. Setelah itu tekan Mulai kamera lagi.'],
+    'tanpa-kamera': ['Kamera tidak bisa dipakai.', 'Tidak ada kamera di perangkat ini, atau kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain, lalu coba lagi.'],
+    dilupakan: ['HP ini sudah dilupakan di laptop.', 'Minta QR baru di laptop (Daftar Kamera, lalu Sambungkan HP), lalu pindai lagi.'],
+    galat: ['Kamera tidak bisa dibuka.', 'Tutup halaman ini, buka lagi lewat QR, lalu tekan Mulai kamera.'],
+  };
+
+  const kode = new URLSearchParams(location.hash.slice(1)).get('k') || '';
+  let kred = bacaKred();             // { id, rahasia, nama } dari pendaftaran sebelumnya
+  let model = '';
+  let fps = 6;
+  let stream = null;
+  let ingin = false;                 // pengguna menekan Mulai dan belum menekan Berhenti
+  let menunggu = false;              // satu gambar sedang dikirim
+  let gagalBeruntun = 0;
+  let hadap = 'environment';
+  let pewaktu = null;
+  let kunciLayar = null;
+
+  $('alamat').textContent = location.host;
+
+  function bacaKred() {
+    try {
+      const v = JSON.parse(localStorage.getItem(KUNCI) || 'null');
+      return v && v.id && v.rahasia ? v : null;
+    } catch { return null; }
+  }
+  function simpanKred() {
+    try { localStorage.setItem(KUNCI, JSON.stringify(kred)); } catch { /* mode privat: cukup untuk sesi ini */ }
+  }
+  function hapusKred() {
+    kred = null;
+    try { localStorage.removeItem(KUNCI); } catch { /* abaikan */ }
+  }
+  const kepala = () => ({ 'X-Perangkat': kred.id, 'X-Rahasia': kred.rahasia });
+
+  async function bacaGalat(r) {
+    try {
+      const b = await r.json();
+      if (typeof b.detail === 'string') return b.detail;
+    } catch { /* bukan JSON */ }
+    return `Laptop menjawab HTTP ${r.status}.`;
+  }
+
+  // ---- Tampilan --------------------------------------------------------------------
+
+  /** Status satu baris. `bagian`: teks dan { tebal } bergantian, supaya nama tidak pernah jadi HTML. */
+  function status(jenis, ...bagian) {
+    const s = $('status');
+    s.dataset.jenis = jenis;
+    $('teks-status').replaceChildren(...bagian.map((b) => {
+      if (typeof b === 'string') return document.createTextNode(b);
+      const el = document.createElement('b');
+      el.textContent = b.tebal;
+      return el;
+    }));
+    s.hidden = false;
+  }
+  function masalah(judul, isi) {
+    $('judul-masalah').textContent = judul;
+    $('isi-masalah').textContent = isi || '';
+    $('masalah').hidden = false;
+  }
+  const masalahDari = (kunci) => masalah(...PESAN[kunci]);
+  const tutupMasalah = () => { $('masalah').hidden = true; };
+
+  function tombol(keadaan) {
+    const berjalan = keadaan === 'berjalan';
+    $('mulai').hidden = berjalan;
+    $('berhenti').hidden = !berjalan;
+    $('mulai').disabled = keadaan === 'sibuk';
+    $('teks-mulai').textContent = keadaan === 'sibuk' ? 'Menyiapkan…' : 'Mulai kamera';
+    $('langkah').hidden = berjalan;
+    if (!berjalan) $('ganti').hidden = true;
+  }
+
+  function layar(ada, teks) {
+    video.hidden = !ada;
+    $('kosong').hidden = ada;
+    if (teks) $('teks-kosong').textContent = teks;
+  }
+
+  // ---- Nama perangkat ----------------------------------------------------------------
+
+  async function tebakPerangkat() {
+    let m = '';
+    try {
+      const v = await navigator.userAgentData?.getHighEntropyValues?.(['model']);
+      m = (v?.model || '').trim();
+    } catch { /* tidak semua browser memberikannya */ }
+    const ua = navigator.userAgent;
+    const jenis = /iPhone/.test(ua) ? 'iPhone'
+      : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad'
+        : /Android/.test(ua) ? 'HP Android'
+          : /Windows/.test(ua) ? 'Laptop Windows'
+            : /Macintosh/.test(ua) ? 'Mac' : 'Perangkat';
+    model = (m || jenis).slice(0, 60);
+    return m ? `HP ${m}` : jenis;
+  }
+
+  const namaIsian = () => $('nama').value.replace(/\s+/g, ' ').trim();
+
+  async function simpanNama() {
+    const nama = namaIsian();
+    if (!kred || !nama || nama === kred.nama) return;
+    try {
+      const r = await fetch('/api/hp/nama', {
+        method: 'POST', headers: { ...kepala(), 'Content-Type': 'application/json' }, body: JSON.stringify({ nama }),
+      });
+      if (r.status === 401) { await rahasiaDitolak(); return; }
+      if (!r.ok) { masalah('Nama belum tersimpan.', await bacaGalat(r)); return; }
+      const d = await r.json();
+      kred.nama = d.nama;
+      simpanKred();
+      tampilkanKeadaan(d);
+    } catch {
+      masalah('Nama belum tersimpan.', 'Laptop tidak menjawab. Nama dicoba lagi saat Anda mengubahnya.');
+    }
+  }
+
+  // ---- Pendaftaran -------------------------------------------------------------------
+
+  /** Daftar dengan kode dari QR. Returns: true bila berhasil. */
+  async function daftar() {
+    if (!kode) { masalahDari('tanpa-kode'); return false; }
+    try {
+      const r = await fetch('/api/hp/daftar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kode, nama: namaIsian(), model }),
+      });
+      if (!r.ok) { masalah('HP ini belum terdaftar.', await bacaGalat(r)); return false; }
+      const d = await r.json();
+      kred = { id: d.id, rahasia: d.rahasia, nama: d.nama };
+      fps = d.fps || fps;
+      simpanKred();
+      $('nama').value = d.nama;
+      // Kodenya sudah terpakai: jangan tersisa di riwayat browser atau saat halaman dibagikan.
+      history.replaceState(null, '', location.pathname);
+      return true;
+    } catch {
+      masalah('HP ini belum terdaftar.', 'Laptop tidak menjawab. Pastikan HP dan laptop di Wi-Fi yang sama, lalu coba lagi.');
+      return false;
+    }
+  }
+
+  /** Rahasia ditolak: perangkat dilupakan di laptop. Coba daftar ulang bila QR-nya masih berlaku. */
+  async function rahasiaDitolak() {
+    hapusKred();
+    if (kode && await daftar()) return;
+    hentikan(false);
+    // Dengan kode, daftar() sudah menulis alasannya (mis. QR sudah tidak berlaku).
+    if (!kode) masalahDari('dilupakan');
+  }
+
+  // ---- Kamera ------------------------------------------------------------------------
+
+  function tutupStream() {
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    video.srcObject = null;
+  }
+
+  async function bukaKamera() {
+    tutupStream();
+    layar(false, 'Menunggu izin kamera…');
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: hadap }, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+    } catch (err) {
+      layar(false, 'Kamera belum dinyalakan.');
+      masalahDari(err?.name === 'NotAllowedError' || err?.name === 'SecurityError' ? 'ditolak'
+        : ['NotFoundError', 'OverconstrainedError', 'NotReadableError'].includes(err?.name) ? 'tanpa-kamera' : 'galat');
+      return false;
+    }
+    video.srcObject = stream;
+    try { await video.play(); } catch { /* autoplay muted biasanya lolos; gambar tetap terbaca */ }
+    layar(true);
+    const [trek] = stream.getVideoTracks();
+    trek?.addEventListener('ended', () => {
+      if (ingin) status('netral', 'Kamera berhenti dari luar halaman ini. Tekan Berhenti, lalu Mulai kamera lagi.');
+    });
+    try {
+      const daftarKamera = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      $('ganti').hidden = daftarKamera.length < 2;
+      $('teks-ganti').textContent = hadap === 'environment' ? 'Pakai kamera depan' : 'Pakai kamera belakang';
+    } catch { $('ganti').hidden = true; }
+    return true;
+  }
+
+  video.addEventListener('loadedmetadata', () => {
+    if (video.videoWidth && video.videoHeight) $('layar').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+  });
+
+  // Pewaktu di Worker: tab di latar belakang (mis. laptop yang memakai webcam lewat halaman
+  // ini) tetap mengirim gambar, karena pewaktu halaman utama diperlambat browser.
+  function aturPewaktu() {
+    const jarak = Math.round(1000 / Math.max(fps, 0.5));
+    if (!pewaktu) {
+      try {
+        const kodeWorker = 'let t=null;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data);};';
+        const w = new Worker(URL.createObjectURL(new Blob([kodeWorker], { type: 'text/javascript' })));
+        w.onmessage = kirimSatu;
+        pewaktu = { atur: (ms) => w.postMessage(ms) };
+      } catch {
+        let t = null;
+        pewaktu = { atur: (ms) => { clearInterval(t); if (ms > 0) t = setInterval(kirimSatu, ms); } };
+      }
+    }
+    pewaktu.atur(ingin ? jarak : 0);
+  }
+
+  async function kirimSatu() {
+    if (!ingin || !kred || menunggu || video.readyState < 2 || !video.videoWidth) return;
+    menunggu = true;
+    try {
+      const skala = Math.min(1, 640 / video.videoWidth);
+      kanvas.width = Math.round(video.videoWidth * skala);
+      kanvas.height = Math.round(video.videoHeight * skala);
+      konteks.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+      const blob = await new Promise((selesai) => kanvas.toBlob(selesai, 'image/jpeg', 0.7));
+      if (!blob) return;
+      const batal = new AbortController();
+      const batas = setTimeout(() => batal.abort(), 5000);
+      let r;
+      try {
+        r = await fetch('/api/hp/bingkai', {
+          method: 'POST', headers: { ...kepala(), 'Content-Type': 'image/jpeg' }, body: blob,
+          cache: 'no-store', signal: batal.signal,
+        });
+      } finally {
+        clearTimeout(batas);
+      }
+      if (r.ok) {
+        if (gagalBeruntun) tutupMasalah();
+        gagalBeruntun = 0;
+        tampilkanKeadaan(await r.json());
+      } else if (r.status === 401) {
+        await rahasiaDitolak();
+      } else {
+        masalah('Gambar ditolak laptop.', await bacaGalat(r));
+      }
+    } catch {
+      gagalBeruntun += 1;
+      if (gagalBeruntun === 3) {
+        status('netral', 'Laptop tidak menjawab. Mencoba lagi…');
+        masalah('Sambungan ke laptop terputus.', 'Pastikan backend di laptop masih menyala dan HP masih di Wi-Fi yang sama. Halaman ini terus mencoba.');
+      }
+    } finally {
+      menunggu = false;
+    }
+  }
+
+  function tampilkanKeadaan(d) {
+    if (d.fps && d.fps !== fps) { fps = d.fps; aturPewaktu(); }
+    if (!ingin) return;
+    if (d.status === 'dipakai') {
+      status('selesai', 'Dipakai sebagai kamera ', { tebal: d.kamera || d.nama }, '. Biarkan halaman ini terbuka dan layar menyala.');
+    } else {
+      status('info', 'Terlihat di laptop sebagai ', { tebal: d.nama }, '. Di laptop, tekan Pakai sebagai kamera.');
+    }
+  }
+
+  async function nyalakanLayar() {
+    try { kunciLayar = await navigator.wakeLock?.request('screen'); } catch { /* tidak didukung: tips meminta layar tetap menyala */ }
+  }
+
+  async function mulai() {
+    tutupMasalah();
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { masalahDari('tidak-aman'); return; }
+    if (!kred && !kode) { masalahDari('tanpa-kode'); return; }
+    tombol('sibuk');
+    if (!await bukaKamera()) { tombol('siap'); return; }
+    if (!kred && !await daftar()) { tutupStream(); layar(false, 'Kamera belum dinyalakan.'); tombol('siap'); return; }
+    ingin = true;
+    gagalBeruntun = 0;
+    tombol('berjalan');
+    status('netral', 'Menyambung ke laptop…');
+    aturPewaktu();
+    nyalakanLayar();
+  }
+
+  function hentikan(kabari = true) {
+    const tadi = ingin;
+    ingin = false;
+    pewaktu?.atur(0);
+    tutupStream();
+    kunciLayar?.release?.().catch?.(() => {});
+    kunciLayar = null;
+    layar(false, 'Kamera belum dinyalakan.');
+    tombol('siap');
+    if (kabari && tadi && kred) {
+      fetch('/api/hp/putus', { method: 'POST', headers: kepala(), keepalive: true }).catch(() => {});
+      status('netral', 'Kamera berhenti. Laptop menandai kamera ini Terputus.');
+    } else {
+      $('status').hidden = true;
+    }
+  }
+
+  async function gantiKamera() {
+    hadap = hadap === 'environment' ? 'user' : 'environment';
+    if (!await bukaKamera()) hentikan(true);
+  }
+
+  // ---- Peristiwa ---------------------------------------------------------------------
+
+  $('mulai').addEventListener('click', mulai);
+  $('berhenti').addEventListener('click', () => hentikan(true));
+  $('ganti').addEventListener('click', gantiKamera);
+  $('form-nama').addEventListener('submit', (e) => { e.preventDefault(); $('nama').blur(); });
+  $('nama').addEventListener('change', simpanNama);
+
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !ingin) return;
+    // Kunci layar lepas saat halaman tersembunyi, dan iPhone menghentikan kamera.
+    nyalakanLayar();
+    const [trek] = stream?.getVideoTracks() || [];
+    if (!trek || trek.readyState === 'ended') {
+      if (!await bukaKamera()) hentikan(true);
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (ingin && kred) fetch('/api/hp/putus', { method: 'POST', headers: kepala(), keepalive: true }).catch(() => {});
+  });
+
+  // ---- Awal --------------------------------------------------------------------------
+
+  tombol('siap');
+  // HP yang sudah terdaftar tidak memakai kode di alamat; kodenya tetap di memori untuk
+  // daftar ulang bila HP ini ternyata sudah dilupakan di laptop.
+  if (kred && kode) history.replaceState(null, '', location.pathname);
+  const tebakan = await tebakPerangkat();
+  $('nama').value = kred?.nama || tebakan;
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    masalahDari('tidak-aman');
+    $('mulai').disabled = true;
+  } else if (!kred && !kode) {
+    masalahDari('tanpa-kode');
+    $('mulai').disabled = true;
+  } else if (kred) {
+    status('info', 'Terdaftar sebagai ', { tebal: kred.nama }, '. Tekan Mulai kamera untuk mengirim gambar ke laptop.');
+  }
+</script>
+</body>
+</html>

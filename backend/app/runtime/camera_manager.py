@@ -34,6 +34,7 @@ async def mulai_kamera(record: CameraRecord) -> bool:
     """
     # Import di dalam fungsi untuk menghindari circular import lewat registry.
     from app.runtime.detection_pipeline import camera_pipeline
+    from app.services import kamera_hp
     from app.services.alert_service import alert_service
     from app.services.camera_service import CameraService
     from app.services.state_machine import FallStateMachine
@@ -41,7 +42,12 @@ async def mulai_kamera(record: CameraRecord) -> bool:
     await hentikan_kamera(record.id)
 
     settings = get_settings()
-    camera = CameraService(camera_id=record.id, source=record.source, rotate=record.rotate)
+    if record.source.strip().startswith(kamera_hp.PREFIKS):
+        # HP yang disambungkan lewat QR: gambarnya didorong halaman /sambung, bukan dibaca OpenCV.
+        camera = kamera_hp.KameraPerangkat(camera_id=record.id, source=record.source.strip(), rotate=record.rotate)
+        camera.nama = record.name
+    else:
+        camera = CameraService(camera_id=record.id, source=record.source, rotate=record.rotate)
     camera.privasi = record.privasi or "utuh"
 
     # start() membuka koneksi dan bisa memakan waktu beberapa detik, jadi jangan

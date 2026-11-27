@@ -187,6 +187,7 @@ async def camera_pipeline(camera: CameraService, fsm: FallStateMachine):
     
     terakhir_log = 0.0
     jejak: Optional[JejakPemicu] = None
+    nomor_terakhir: Optional[int] = None
 
     while camera.is_active:
         loop_start = time.time()
@@ -199,7 +200,19 @@ async def camera_pipeline(camera: CameraService, fsm: FallStateMachine):
         jeda = mode_perawatan.aktif(camera.camera_id)
         tanda_jeda = {"dijeda_sampai": jeda.sampai, "dijeda_oleh": jeda.oleh} if jeda else {}
 
+        # Kamera HP (kamera_hp.KameraPerangkat) mengirim lebih jarang daripada laju loop ini.
+        # Gambar yang sama tidak dianalisis dua kali; tunggu gambar berikutnya.
+        # Hanya angka yang dihitung: kamera lain (dan kamera tiruan di tes) tidak punya nomor gambar.
+        nomor = getattr(camera, "nomor_frame", None)
+        if not isinstance(nomor, int):
+            nomor = None
+        if nomor is not None and jeda is None and nomor == nomor_terakhir and camera.sedang_mengalir:
+            await asyncio.sleep(0.02)
+            continue
+
         frame = camera.get_latest_frame()
+        if frame is not None:
+            nomor_terakhir = nomor
         if frame is None:
             # Frame tidak tersedia atau kamera offline
             fsm.update(Observation.OFFLINE)

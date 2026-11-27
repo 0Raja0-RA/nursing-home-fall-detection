@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Clock, Info, Loader2, Plug, Plus, Power, Radar, ScanEye, Settings2, Trash2, Usb, VideoOff, X } from 'lucide-react';
+import { CheckCircle2, Clock, Info, Loader2, Plug, Plus, Power, QrCode, Radar, RefreshCw, ScanEye, Send, Settings2, Trash2, Usb, VideoOff, X } from 'lucide-react';
 import { api, bacaGalat, PESAN_TERPUTUS, pesanGalat } from '../api';
 import { API_BASE } from '../config';
 import { jamDari } from '../statusKamera';
@@ -106,7 +106,10 @@ function StatusKameraDaftar({ cam, tanpaKabar }) {
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mr-1.5 rounded border border-dashed border-slate-400 font-medium">
                 <VideoOff className="w-3 h-3" aria-hidden="true" /> Terputus
             </span>
-            {jam ? `sejak ${jam}` : 'belum pernah mengirim gambar'}. Periksa daya, jaringan, dan alamatnya.
+            {jam ? `sejak ${jam}` : 'belum pernah mengirim gambar'}.{' '}
+            {(cam.source || '').trim().startsWith('perangkat:')
+                ? 'Di HP itu, buka halaman FallDetect lalu tekan Mulai kamera, dan biarkan layarnya menyala.'
+                : 'Periksa daya, jaringan, dan alamatnya.'}
         </p>
     );
 }
@@ -284,7 +287,7 @@ function PanelKamera({ cam, t, onUbah, onHapus, tanpaKabar = false }) {
  * Isi laci Tambah kamera: nama, alamat, Tes koneksi, dan Cari kamera. Hasil tes, hasil
  * pencarian, dan galat tampil di dalam laci, dan tombol Tambah kamera menempel di dasarnya.
  */
-function FormTambah({ onSelesai }) {
+function FormTambah({ onSelesai, onSambungHP }) {
     const [nama, setNama] = useState('');
     const [alamat, setAlamat] = useState('');
     const [pengguna, setPengguna] = useState('');
@@ -435,6 +438,14 @@ function FormTambah({ onSelesai }) {
                     {memindai ? 'Mencari…' : 'Cari kamera'}
                 </button>
             </div>
+            {/* Cari kamera tidak bisa mengenali HP mana milik siapa; Sambungkan HP bisa. */}
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+                HP tanpa aplikasi kamera?{' '}
+                <button type="button" onClick={onSambungHP} className="font-medium text-slate-800 dark:text-slate-200 underline underline-offset-2">
+                    Sambungkan HP lewat QR
+                </button>
+                , lalu pilih HP Anda dari namanya.
+            </p>
 
             {/* Hasil Tes koneksi: gambar pratinjau, atau sebab dan daftar periksa. */}
             {tes?.hasil && (
@@ -571,10 +582,365 @@ function FormTambah({ onSelesai }) {
     );
 }
 
+/** Sisa detik menjadi m:dd. */
+const menitDetik = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** Kapan perangkat terakhir mengirim gambar, dari detik yang lalu. */
+function terakhirKirim(detik) {
+    if (detik == null) return 'belum pernah mengirim gambar';
+    if (detik < 60) return 'terakhir mengirim baru saja';
+    if (detik < 3600) return `terakhir mengirim ${Math.floor(detik / 60)} menit lalu`;
+    return `terakhir mengirim ${Math.floor(detik / 3600)} jam lalu`;
+}
+
+const JENIS_ALAMAT = { lan: 'Wi-Fi yang sama', internet: 'Lewat internet', atur: 'ALAMAT_HP', isian: 'Alamat Anda' };
+
+/** Gambar terakhir sebuah HP, disegarkan setiap daftar perangkat dimuat ulang. */
+function GambarHP({ p, putaran }) {
+    const src = `${API_BASE}/api/sambung/perangkat/${p.id}/gambar?t=${putaran}`;
+    const [srcGagal, setSrcGagal] = useState(null);
+    const kosong = !p.tersambung || srcGagal === src;
+    return (
+        <div className="relative aspect-[3/4] bg-slate-950 rounded-lg overflow-hidden">
+            {kosong ? (
+                <div className="absolute inset-0 flex items-center justify-center text-slate-400">
+                    <VideoOff className="w-5 h-5" aria-hidden="true" />
+                </div>
+            ) : (
+                <img src={src} alt={`Gambar dari ${p.nama}`} onError={() => setSrcGagal(src)}
+                    className="absolute inset-0 w-full h-full object-contain" />
+            )}
+        </div>
+    );
+}
+
+/**
+ * Langkah 3 laci Sambungkan HP: QR undangan grup Telegram dari TELEGRAM_LINK_GRUP, untuk HP
+ * yang ingin menerima alarm. Tidak tampil bila tautannya kosong. QR ini tidak berganti.
+ */
+function BagianTelegram({ grup }) {
+    if (!grup || (!grup.tersedia && !grup.catatan)) return null;
+    return (
+        <section aria-labelledby="judul-telegram-hp" className="space-y-3">
+            <div>
+                <h3 id="judul-telegram-hp" className="font-semibold">3. Terima alarm di Telegram</h3>
+                <p className="text-xs text-slate-500">Pindai dengan HP yang akan menerima alarm, lalu masuk ke grupnya.</p>
+            </div>
+            {grup.tersedia ? (
+                <div className="flex flex-col sm:flex-row gap-4">
+                    <img src={grup.qr} alt="QR undangan grup Telegram" width="192" height="192"
+                        className="w-48 h-48 shrink-0 rounded-xl bg-white border border-slate-200 dark:border-slate-700" />
+                    <div className="min-w-0 space-y-2 text-sm">
+                        <p className="text-slate-800 dark:text-slate-200">Semua anggota grup menerima pesan alarm beserta fotonya.</p>
+                        <a href={grup.tautan} target="_blank" rel="noopener noreferrer" className={TOMBOL_NETRAL}>
+                            <Send className="w-4 h-4" aria-hidden="true" /> Buka di Telegram
+                        </a>
+                        <p className="text-xs text-slate-500">Untuk dashboard yang dibuka di HP itu sendiri.</p>
+                        {!grup.bot_siap && (
+                            <p className="p-3 rounded-xl border border-dashed border-slate-400 dark:border-slate-500 text-slate-800 dark:text-slate-100">
+                                <b className="font-semibold">Laptop ini belum mengirim alarm ke grup.</b> Isi{' '}
+                                <code>TELEGRAM_BOT_TOKEN</code> dan <code>TELEGRAM_CHAT_ID</code> di <code>backend/.env</code>,
+                                lalu jalankan ulang backend.
+                            </p>
+                        )}
+                        <p className="text-xs text-slate-500">
+                            Siapa pun yang memindai QR ini bisa masuk grup. Jangan tampilkan di foto atau video yang dibagikan.
+                        </p>
+                    </div>
+                </div>
+            ) : (
+                <p className="p-3 rounded-xl border border-dashed border-slate-400 dark:border-slate-500 text-sm text-slate-800 dark:text-slate-100">
+                    {grup.catatan}
+                </p>
+            )}
+        </section>
+    );
+}
+
+/**
+ * Isi laci Sambungkan HP. QR membuka halaman /sambung di HP, tempat pemiliknya menulis nama
+ * HP itu dan menyalakan kameranya. HP yang tersambung tampil di bawah dengan nama dan
+ * gambarnya, jadi setiap orang memilih HP-nya sendiri, bukan menebak alamat IP. Pakai sebagai
+ * kamera mendaftarkannya di Daftar Kamera seperti kamera lain.
+ */
+function PanelSambungHP({ onKameraBaru }) {
+    const [qr, setQr] = useState(null);                 // jawaban POST /api/sambung/kode
+    const [berlakuSampai, setBerlakuSampai] = useState(0);
+    const [pilihan, setPilihan] = useState(0);          // indeks alamat yang QR-nya tampil
+    const [memuatQr, setMemuatQr] = useState(false);
+    const [galatQr, setGalatQr] = useState('');
+    const [dasar, setDasar] = useState('');             // alamat laptop yang ditulis sendiri
+    const [perangkat, setPerangkat] = useState(null);
+    const [galatPerangkat, setGalatPerangkat] = useState('');
+    const [kabar, setKabar] = useState(null);           // { tipe: 'ok' | 'galat', teks }
+    const [sibuk, setSibuk] = useState('');             // id perangkat yang sedang diproses
+    const [putaran, setPutaran] = useState(0);          // penyegar gambar HP
+    const [grup, setGrup] = useState(null);             // jawaban GET /api/sambung/telegram
+    const sekarang = useJam(1000);
+
+    useEffect(() => {
+        // QR grup tidak berganti, jadi cukup diambil sekali. Gagal dimuat: bagiannya tidak tampil.
+        let batal = false;
+        api('/api/sambung/telegram')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => { if (!batal) setGrup(d); })
+            .catch(() => {});
+        return () => { batal = true; };
+    }, []);
+
+    const buatQr = useCallback(async (alamatDasar) => {
+        setMemuatQr(true);
+        setGalatQr('');
+        try {
+            const r = await api('/api/sambung/kode', { method: 'POST', json: alamatDasar ? { dasar: alamatDasar } : {} });
+            if (!r.ok) throw new Error(await bacaGalat(r));
+            const d = await r.json();
+            setQr(d);
+            setPilihan(0);
+            setBerlakuSampai(Date.now() + d.berlaku_detik * 1000);
+        } catch (err) {
+            // Tanpa QR, QR baru tidak dibuat sendiri berulang-ulang; tombol Coba lagi yang memintanya.
+            setQr(null);
+            setGalatQr(pesanGalat(err));
+        } finally {
+            setMemuatQr(false);
+        }
+    }, []);
+
+    const ambilPerangkat = useCallback(async () => {
+        try {
+            const r = await api('/api/sambung/perangkat');
+            if (!r.ok) throw new Error(await bacaGalat(r));
+            setPerangkat(await r.json());
+            setGalatPerangkat('');
+            setPutaran((n) => n + 1);
+        } catch (err) {
+            setGalatPerangkat(pesanGalat(err));
+        }
+    }, []);
+
+    useEffect(() => {
+        // setState-nya terjadi di callback async setelah fetch selesai, bukan sinkron.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        buatQr('');
+        ambilPerangkat();
+        const timer = setInterval(ambilPerangkat, 1500);
+        return () => clearInterval(timer);
+    }, [buatQr, ambilPerangkat]);
+
+    // QR yang habis masa berlakunya diganti sendiri selama laci terbuka.
+    const sisa = qr ? Math.max(0, Math.round((berlakuSampai - sekarang) / 1000)) : 0;
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (qr && sisa === 0 && !memuatQr) buatQr(dasar.trim());
+    }, [qr, sisa, memuatQr, buatQr, dasar]);
+
+    const alamat = qr?.alamat || [];
+    const terpilih = alamat[pilihan] || alamat[0];
+
+    const pakai = async (p) => {
+        setSibuk(p.id);
+        setKabar(null);
+        try {
+            const r = await api('/api/cameras/', { method: 'POST', json: { name: p.nama, source: p.source, rotate: 0 } });
+            if (!r.ok) throw new Error(await bacaGalat(r));
+            setKabar({ tipe: 'ok', teks: `${p.nama} sekarang kamera di Daftar Kamera. Videonya tampil buram; ubah lewat Atur.` });
+            onKameraBaru();
+            ambilPerangkat();
+        } catch (err) {
+            setKabar({ tipe: 'galat', teks: pesanGalat(err) });
+        } finally {
+            setSibuk('');
+        }
+    };
+
+    const lupakan = async (p) => {
+        if (!window.confirm(`Lupakan ${p.nama}? HP itu harus memindai QR baru untuk menyambung lagi.`)) return;
+        setSibuk(p.id);
+        setKabar(null);
+        try {
+            const r = await api(`/api/sambung/perangkat/${p.id}`, { method: 'DELETE' });
+            if (!r.ok && r.status !== 204) throw new Error(await bacaGalat(r));
+            ambilPerangkat();
+        } catch (err) {
+            setKabar({ tipe: 'galat', teks: pesanGalat(err) });
+        } finally {
+            setSibuk('');
+        }
+    };
+
+    return (
+        <>
+            <section aria-labelledby="judul-qr-hp" className="space-y-3">
+                <h3 id="judul-qr-hp" className="font-semibold">1. Pindai QR ini dengan kamera HP</h3>
+                {terpilih ? (
+                    <div className="flex flex-col sm:flex-row gap-4">
+                        <img src={terpilih.qr} alt="QR halaman sambung untuk HP" width="192" height="192"
+                            className="w-48 h-48 shrink-0 rounded-xl bg-white border border-slate-200 dark:border-slate-700" />
+                        <div className="min-w-0 space-y-2 text-sm">
+                            <p className="text-slate-800 dark:text-slate-200">{terpilih.keterangan}</p>
+                            <p className="text-xs text-slate-500 font-mono break-all">{terpilih.url}/sambung</p>
+                            <p className="text-xs text-slate-500 tabular-nums">
+                                Berlaku {menitDetik(sisa)} lagi, lalu berganti sendiri.
+                            </p>
+                            {alamat.length > 1 && (
+                                <div className="space-y-1.5">
+                                    <p className="text-xs font-medium text-slate-600 dark:text-slate-400">HP tidak bisa membukanya? Coba alamat lain:</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {alamat.map((a, i) => (
+                                            <button key={a.url} type="button" onClick={() => setPilihan(i)} aria-pressed={a === terpilih}
+                                                className={`min-h-9 px-3 rounded-lg border text-xs font-medium ${a === terpilih
+                                                    ? PILIHAN_AKTIF : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                                                {JENIS_ALAMAT[a.jenis]} · {a.url.replace(/^https?:\/\//, '')}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                ) : memuatQr ? (
+                    <p role="status" className="text-sm text-slate-500 inline-flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Membuat QR…
+                    </p>
+                ) : null}
+
+                {qr && qr.catatan && (
+                    <p className={alamat.length
+                        ? 'text-xs text-slate-600 dark:text-slate-400'
+                        : 'p-3 rounded-xl border border-dashed border-slate-400 dark:border-slate-500 text-sm text-slate-800 dark:text-slate-100'}>
+                        {alamat.length ? 'Wi-Fi yang sama belum bisa dipakai: ' : <b className="font-semibold">Belum ada alamat yang bisa dibuka HP. </b>}
+                        {qr.catatan}
+                    </p>
+                )}
+                {galatQr && (
+                    <div role="alert" className="p-3 rounded-xl border border-dashed border-slate-400 dark:border-slate-500 text-sm space-y-2">
+                        <p><b className="font-semibold">QR belum bisa dibuat.</b> {galatQr}</p>
+                        <button type="button" onClick={() => buatQr(dasar.trim())} className={TOMBOL_NETRAL}>
+                            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Coba lagi
+                        </button>
+                    </div>
+                )}
+
+                <details className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 text-sm">
+                    <summary className="cursor-pointer font-medium min-h-11 flex items-center">QR tidak terbuka di HP?</summary>
+                    <ol className="list-decimal pl-5 pb-1 space-y-1.5 text-slate-700 dark:text-slate-300">
+                        <li>HP dan laptop harus di Wi-Fi yang sama. Wi-Fi kampus atau kantor sering memblokir sambungan antarperangkat: nyalakan hotspot di HP, sambungkan laptop ke hotspot itu, lalu buat QR baru.</li>
+                        <li>HP menampilkan peringatan sertifikat karena sertifikatnya dibuat laptop ini sendiri. Di Chrome pilih Lanjutan, lalu lanjutkan ke alamat itu. Di Safari pilih Tampilkan Detail, lalu kunjungi situs web ini.</li>
+                        <li>Saat backend pertama menyala, Windows bisa menanyakan izin firewall untuk Python. Izinkan, termasuk untuk jaringan publik bila Wi-Fi rumah tercatat sebagai jaringan publik.</li>
+                        <li>Masih belum terbuka? Tulis alamat IP laptop (lihat <code>ipconfig</code>) beserta port 8443 di bawah.</li>
+                    </ol>
+                    {/* Alamat ini bukan isian yang perlu disimpan, jadi menutup laci tidak bertanya dulu. */}
+                    <form data-simpan-langsung className="py-3 flex gap-2"
+                        onSubmit={(e) => { e.preventDefault(); if (dasar.trim()) buatQr(dasar.trim()); }}>
+                        <label className="flex-1 min-w-0">
+                            <span className="sr-only">Alamat laptop</span>
+                            <input value={dasar} onChange={(e) => setDasar(e.target.value)} placeholder="192.168.1.5:8443"
+                                inputMode="url" spellCheck={false} autoCapitalize="none" autoCorrect="off" maxLength={200}
+                                className={`${INPUT} font-mono`} />
+                        </label>
+                        <button type="submit" disabled={memuatQr || !dasar.trim()} className={`${TOMBOL_NETRAL} shrink-0`}>
+                            <QrCode className="w-4 h-4" aria-hidden="true" /> Buat QR
+                        </button>
+                    </form>
+                    {qr?.kode && (
+                        <p className="pb-3 text-xs text-slate-600 dark:text-slate-400">
+                            Backend di Docker tidak bisa membuka webcam laptop.{' '}
+                            <a href={`${API_BASE}/sambung#k=${qr.kode}`} target="_blank" rel="noopener noreferrer"
+                                className="font-medium text-slate-800 dark:text-slate-200 underline underline-offset-2">
+                                Pakai webcam laptop ini lewat browser
+                            </a>
+                            {' '}(terbuka di tab baru; biarkan tab itu terbuka).
+                        </p>
+                    )}
+                </details>
+            </section>
+
+            <section aria-labelledby="judul-daftar-hp" className="space-y-3">
+                <div>
+                    <h3 id="judul-daftar-hp" className="font-semibold">2. Pilih HP Anda</h3>
+                    <p className="text-xs text-slate-500">Nama ditulis di HP masing-masing. Pakai hanya HP yang Anda kenali.</p>
+                </div>
+                {kabar && (
+                    <p role={kabar.tipe === 'galat' ? 'alert' : 'status'}
+                        className={`text-sm flex items-start gap-2 ${kabar.tipe === 'galat' ? 'text-red-700 dark:text-red-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                        {kabar.tipe === 'ok' && <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />}
+                        <span className="wrap-anywhere">{kabar.teks}</span>
+                    </p>
+                )}
+                {galatPerangkat && (
+                    <p role="alert" className="text-sm text-slate-800 dark:text-slate-100">
+                        <b className="font-semibold">Daftar HP tidak bisa dimuat.</b> {galatPerangkat}
+                    </p>
+                )}
+                {perangkat === null ? (
+                    galatPerangkat ? null : <p role="status" className="text-sm text-slate-500">Memuat daftar HP…</p>
+                ) : perangkat.length === 0 ? (
+                    <p className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 text-sm text-slate-600 dark:text-slate-400">
+                        Belum ada HP yang tersambung. Setelah QR dipindai dan Mulai kamera ditekan di HP, namanya muncul di sini.
+                    </p>
+                ) : (
+                    <ul className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800">
+                        {perangkat.map((p) => (
+                            <li key={p.id} className="p-3 flex gap-3">
+                                <div className="w-20 shrink-0"><GambarHP p={p} putaran={putaran} /></div>
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                    <div>
+                                        <p className="font-semibold wrap-anywhere">{p.nama}</p>
+                                        {p.model && p.model !== p.nama && <p className="text-xs text-slate-500 wrap-anywhere">{p.model}</p>}
+                                    </div>
+                                    {p.tersambung ? (
+                                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                                            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5" aria-hidden="true" />
+                                            <span className="font-medium text-slate-800 dark:text-slate-200">Tersambung</span>, mengirim gambar
+                                        </p>
+                                    ) : (
+                                        <p className="text-xs text-slate-700 dark:text-slate-300">
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mr-1.5 rounded border border-dashed border-slate-400 font-medium">
+                                                <VideoOff className="w-3 h-3" aria-hidden="true" /> Tidak tersambung
+                                            </span>
+                                            {terakhirKirim(p.detik_terakhir)}
+                                        </p>
+                                    )}
+                                    {p.kamera_id ? (
+                                        <p className="text-xs text-slate-700 dark:text-slate-300 inline-flex items-start gap-1.5">
+                                            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                                            <span>Dipakai sebagai kamera <b className="font-semibold wrap-anywhere">{p.kamera_nama}</b> ({p.kamera_id})</span>
+                                        </p>
+                                    ) : (
+                                        <div className="flex flex-wrap gap-2 pt-0.5">
+                                            <button type="button" onClick={() => pakai(p)} disabled={!p.tersambung || sibuk === p.id}
+                                                className={p.tersambung ? `${TOMBOL} bg-emerald-700 hover:bg-emerald-800 text-white` : TOMBOL_NETRAL}>
+                                                {sibuk === p.id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
+                                                Pakai sebagai kamera
+                                            </button>
+                                            <button type="button" onClick={() => lupakan(p)} disabled={sibuk === p.id}
+                                                aria-label={`Lupakan ${p.nama}`} title={`Lupakan ${p.nama}`}
+                                                className={`${TOMBOL_NETRAL} px-3 hover:text-red-700 dark:hover:text-red-400`}>
+                                                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                            </button>
+                                        </div>
+                                    )}
+                                    {!p.kamera_id && !p.tersambung && (
+                                        <p className="text-xs text-slate-500">Tekan Mulai kamera di HP itu dulu.</p>
+                                    )}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
+            <BagianTelegram grup={grup} />
+        </>
+    );
+}
+
 export default function Cameras() {
     const kabari = useToast();
     const [cameras, setCameras] = useState([]);
     const [tambah, setTambah] = useState(false);        // laci Tambah kamera terbuka
+    const [sambung, setSambung] = useState(false);      // laci Sambungkan HP terbuka
     const [atur, setAtur] = useState(null);             // id kamera yang laci Atur-nya terbuka
     // memuat | siap | galat. Galat bukan "belum ada kamera", dan status kartu dari polling
     // terakhir tidak boleh tampil Terhubung selama server tidak menjawab.
@@ -648,10 +1014,15 @@ export default function Cameras() {
                         Satu kamera untuk satu ruang.
                     </p>
                 </div>
-                <button type="button" onClick={() => setTambah(true)} aria-haspopup="dialog"
-                    className={`${TOMBOL} shrink-0 self-start sm:self-auto bg-emerald-700 hover:bg-emerald-800 text-white`}>
-                    <Plus className="w-4 h-4" aria-hidden="true" /> Tambah kamera
-                </button>
+                <div className="flex flex-wrap gap-2 shrink-0 self-start sm:self-auto">
+                    <button type="button" onClick={() => setSambung(true)} aria-haspopup="dialog" className={TOMBOL_NETRAL}>
+                        <QrCode className="w-4 h-4" aria-hidden="true" /> Sambungkan HP
+                    </button>
+                    <button type="button" onClick={() => setTambah(true)} aria-haspopup="dialog"
+                        className={`${TOMBOL} bg-emerald-700 hover:bg-emerald-800 text-white`}>
+                        <Plus className="w-4 h-4" aria-hidden="true" /> Tambah kamera
+                    </button>
+                </div>
             </div>
 
             {tanpaKabar && (
@@ -720,7 +1091,15 @@ export default function Cameras() {
                         setTambah(false);
                         kabari(`${namaBaru} ditambahkan. Atur rotasi dan tampilan videonya lewat Atur.`);
                         ambilDaftar();
-                    }} />
+                    }} onSambungHP={() => { setTambah(false); setSambung(true); }} />
+                </Dialog>
+            )}
+
+            {sambung && (
+                <Dialog laci fokusKolom={false} judul="Sambungkan HP"
+                    keterangan="HP di Wi-Fi yang sama menjadi kamera lewat browsernya, tanpa aplikasi."
+                    onTutup={() => setSambung(false)}>
+                    <PanelSambungHP onKameraBaru={ambilDaftar} />
                 </Dialog>
             )}
 

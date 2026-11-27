@@ -118,6 +118,58 @@ graph LR
   menurunkan laju analisis semua kamera.
 - Browser hanya membuka kamera di alamat https atau localhost.
 
+### Kamera HP lewat QR (Sambungkan HP)
+
+HP di jaringan yang sama menjadi kamera biasa lewat browsernya. Bedanya dengan kamera
+pengunjung: gambarnya masuk pipeline yang sama dengan kamera lain, jadi alarm, riwayat, klip,
+dan Telegram berjalan seperti biasa.
+
+```mermaid
+graph LR
+    TIM[Dialog Sambungkan HP] -->|POST /api/sambung/kode| QR["QR: alamat/sambung#k=kode"]
+    QR --> HP[Halaman /sambung di HP]
+    HP -->|POST /api/hp/daftar: kode, nama| ID[id + rahasia, di localStorage HP]
+    HP -->|POST /api/hp/bingkai: JPEG, maks. HP_FPS per detik| KP[KameraPerangkat]
+    TIM -->|Pakai sebagai kamera: kamera bersumber perangkat:id| KP
+    KP --> PL[camera_pipeline, sama dengan kamera lain]
+```
+
+- Kodenya di `app/services/kamera_hp.py` (pendaftaran, gambar, `KameraPerangkat`),
+  `app/api/sambung.py` (endpoint), `app/runtime/server_hp.py` (pendengar https),
+  `app/services/sertifikat.py`, dan `app/static/sambung.html` (halaman HP, tanpa build).
+- **Nama datang dari HP itu sendiri.** Pemindaian jaringan tidak bisa mengetahui nama HP,
+  karena alamat MAC HP diacak dan aplikasi kamera tidak menyebut namanya. HP orang lain tidak
+  pernah muncul kecuali ia sendiri memindai QR.
+- **Kode dan rahasia.** Kode QR berlaku `HP_KODE_MENIT` menit untuk beberapa HP, dan ada di
+  fragmen URL (`#k=`), jadi tidak tercatat di log server. HP yang mendaftar mendapat id dan
+  rahasia acak; server hanya menyimpan hash SHA-256 rahasianya di `app_settings`
+  (`perangkat_hp`). Gambar dikirim dengan header `X-Perangkat` dan `X-Rahasia`, lewat POST
+  biasa, karena Safari sering menolak WebSocket ke alamat bersertifikat buatan sendiri.
+- **Pendengar https kedua.** `server_hp` menjalankan uvicorn kedua di event loop yang sama, di
+  `HP_HTTPS_PORT` (8443), dengan sertifikat EC buatan sendiri. Sertifikat dibuat ulang bila IP
+  laptop berubah atau masa berlakunya tinggal 30 hari. Filter ASGI hanya meneruskan
+  `/sambung` dan `/api/hp/*`, jadi API dashboard tidak terbuka ke jaringan lewat port ini.
+  Port yang terpakai atau paket `cryptography` yang tidak ada tidak mematikan backend;
+  alasannya tampil di dialog.
+- **Alamat di QR**, berurutan: alamat yang diketik di dialog, `ALAMAT_HP`, origin https dari
+  `DASHBOARD_URL`, lalu IP LAN laptop di `HP_HTTPS_PORT` (hanya bila pendengar https menyala
+  dan backend tidak di Docker).
+- **Gambar masuk pipeline.** Sumber `perangkat:<id>` membuat `KameraPerangkat`, turunan
+  `CameraService` tanpa thread capture. Gambar yang datang lebih rapat dari setengah selang
+  `HP_FPS` dibuang sebelum di-decode, dan `nomor_frame` mencegah pipeline menganalisis gambar
+  yang sama dua kali. Gambar basi setelah `CAMERA_STALE_SEC`, atau tombol Berhenti di HP,
+  membuat kamera terbaca Terputus; jam gambar terakhir tetap dipakai untuk "Terputus sejak".
+- **Privasi.** Pratinjau di dialog untuk HP yang sudah menjadi kamera memakai gambar olahan
+  kamera itu (sesuai tampilan privasinya, kosong selama Mode perawatan), bukan gambar mentah.
+  Sebelum dipakai, pratinjaunya gambar mentah, hanya untuk akun tim.
+- Batas: `HP_MAKS` HP terdaftar (6), `HP_BYTE_MAKS` per gambar (500 KB), `HP_FPS` (6).
+- **QR grup Telegram.** Bila `TELEGRAM_LINK_GRUP` berisi tautan undangan grup, dialog
+  menampilkan QR-nya di langkah 3 untuk HP penerima alarm. QR ini tidak berganti, dan hanya
+  memasukkan orang ke grup: alarm tetap dikirim bot `TELEGRAM_BOT_TOKEN` ke `TELEGRAM_CHAT_ID`.
+  Tautannya hanya ada di `backend/.env` dan hanya dikirim ke akun tim
+  (`GET /api/sambung/telegram`, `Cache-Control: no-store`), karena repo ini publik dan siapa pun
+  yang memegangnya bisa masuk grup.
+
 ## State Machine Diagram
 
 ```mermaid

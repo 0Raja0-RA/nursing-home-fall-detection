@@ -44,6 +44,8 @@ frontend/build/
 *.env.backup
 !.env.example
 !**/.env.example
+# Sertifikat dan kunci privat HTTPS untuk HP (dibuat backend saat menyala).
+backend/tls/
 
 # ---- IDE / OS ----------------------------------------------
 .vscode/

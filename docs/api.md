@@ -10,8 +10,9 @@ Base URL: `http://localhost:8000`
 ## Login dan sesi
 
 Semua endpoint wajib login, kecuali `GET /api/health`, `GET /api/auth/status`,
-`POST /api/auth/login`, `POST /api/auth/pengunjung`, dan `POST /api/auth/logout`. Tanpa
-sesi yang sah, jawabannya `401`. Ini juga berlaku untuk video MJPEG dan WebSocket.
+`POST /api/auth/login`, `POST /api/auth/pengunjung`, dan `POST /api/auth/logout`, serta
+halaman `GET /sambung` dan `/api/hp/*` untuk HP kamera (lihat [Kamera HP](#kamera-hp-sambungkan-hp)).
+Tanpa sesi yang sah, jawabannya `401`. Ini juga berlaku untuk video MJPEG dan WebSocket.
 
 Sesi disimpan di cookie `falldetect_sesi` (HttpOnly, SameSite=Lax, 30 hari). Cookie
 dipakai, bukan header `Authorization`, karena video dimuat lewat `<img>` dan siaran
@@ -196,6 +197,33 @@ Kata sandi di `source` disamarkan dalam jawaban (`rtsp://admin:***@10.0.0.5/s`).
 Mengirim balik alamat tersamar itu lewat PATCH dianggap "tidak diubah".
 `last_frame_at` adalah jam frame terakhir yang benar-benar diterima, jadi kamera yang
 terputus menunjukkan sejak kapan ia buta.
+
+---
+
+## Kamera HP (Sambungkan HP)
+
+HP menjadi kamera lewat halaman `/sambung`. Alurnya ada di
+[architecture.md](architecture.md#kamera-hp-lewat-qr-sambungkan-hp).
+
+Untuk dashboard, akun tim saja (pengunjung `403`):
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| POST | `/api/sambung/kode` | Body `{"dasar"}` opsional, misalnya `"192.168.1.5:8443"`. Jawaban: `kode`, `berlaku_detik`, `alamat` (tiap alamat: `url`, `jenis` = `isian`/`atur`/`internet`/`lan`, `keterangan`, `tautan`, `qr` berupa SVG data URI), `https_lan` (pendengar https menyala), dan `catatan` bila belum ada QR jaringan lokal. Alamat yang tidak bisa dipakai: `400` |
+| GET | `/api/sambung/perangkat` | `id`, `nama`, `model`, `source` (`perangkat:<id>`), `tersambung`, `detik_terakhir`, `kamera_id`, `kamera_nama` |
+| GET | `/api/sambung/perangkat/{id}/gambar` | JPEG terakhir. HP yang sudah menjadi kamera memakai gambar olahan kamera itu (tampilan privasinya). Belum ada gambar: `404` |
+| DELETE | `/api/sambung/perangkat/{id}` | Lupakan HP; halaman di HP itu harus memindai QR baru. Masih dipakai kamera: `409` |
+| GET | `/api/sambung/telegram` | QR undangan grup dari `TELEGRAM_LINK_GRUP`: `tersedia`, `tautan`, `qr` (SVG data URI), `bot_siap` (`TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` terisi), dan `catatan` bila isinya bukan tautan undangan `https://t.me/+…` (bentuk lama `https://t.me/joinchat/…` juga diterima). `tautan` dan `qr` hanya dikirim bila `tersedia`; isian yang salah tidak diulang. Jawabannya `Cache-Control: no-store` |
+
+Untuk halaman di HP, tanpa login. Setelah mendaftar, setiap permintaan membawa header
+`X-Perangkat` dan `X-Rahasia`; yang salah atau sudah dilupakan dijawab `401`.
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| POST | `/api/hp/daftar` | `{"kode", "nama", "model"}`. Jawaban `{id, rahasia, nama, fps}`; rahasia hanya dikirim sekali. Kode tidak berlaku: `403`; sudah `HP_MAKS` HP: `409` |
+| POST | `/api/hp/bingkai` | Badan permintaan berupa JPEG apa adanya, paling besar `HP_BYTE_MAKS` (`413`). Bukan JPEG: `400`. Jawaban `{status: menunggu/dipakai, kamera, nama, fps}` |
+| POST | `/api/hp/nama` | `{"nama"}`: ganti nama dari HP |
+| POST | `/api/hp/putus` | HP berhenti mengirim; kameranya langsung terbaca Terputus (`204`) |
 
 ---
 

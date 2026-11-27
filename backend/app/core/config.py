@@ -130,6 +130,11 @@ class Settings(BaseSettings):
     # dan grup tidak ikut terganggu. 0 = langsung terkirim (perilaku lama). Harga yang
     # dibayar: jatuh sungguhan sampai ke HP perawat selambat ini.
     TELEGRAM_TUNDA_DETIK: float = 0.0
+    # Tautan undangan grup (https://t.me/+...). Bila diisi, dialog Sambungkan HP menampilkan
+    # QR-nya supaya HP lain bisa masuk grup penerima alarm. Siapa pun yang memegang tautan ini
+    # bisa masuk grup, jadi isi hanya di backend/.env, jangan di kode: repo ini publik.
+    # Kosong = QR grup tidak ditampilkan.
+    TELEGRAM_LINK_GRUP: str = ""
 
     # ---- Klip kejadian --------------------------------------
     # Beberapa detik sebelum dan sesudah alarm, disimpan sebagai bukti di Riwayat
@@ -180,6 +185,26 @@ class Settings(BaseSettings):
     KAMERA_PENGUNJUNG_DIAM_DETIK: float = 30.0
     # Jarak minimal antarpesan Telegram dari satu sesi, supaya chat tidak dibanjiri.
     KAMERA_PENGUNJUNG_JEDA_TELEGRAM: float = 30.0
+
+    # ---- Kamera HP lewat QR ("Sambungkan HP") --------------
+    # HP atau browser laptop menjadi kamera biasa: halaman /sambung mengirim gambar JPEG,
+    # dan kamera bersumber "perangkat:<id>" memprosesnya seperti webcam (alarm, riwayat,
+    # Telegram). Browser hanya membuka kamera di https atau localhost, jadi HP di jaringan
+    # yang sama dilayani di port HTTPS ini dengan sertifikat buatan sendiri. 0 = mati.
+    HP_HTTPS_PORT: int = 8443
+    # Folder sertifikat itu. Path relatif dihitung dari folder backend. Isinya kunci privat,
+    # jadi folder ini tidak ikut git.
+    HP_TLS_DIR: str = "tls"
+    # Alamat dasar di QR, mis. https://192.168.1.5:8443. Kosong = dipilih otomatis: alamat
+    # https dari DASHBOARD_URL (tunnel pameran) dulu, lalu IP laptop di HP_HTTPS_PORT.
+    ALAMAT_HP: str = ""
+    # Gambar per detik dari tiap perangkat. Pipeline tetap memproses paling banyak CAMERA_FPS.
+    HP_FPS: float = 6.0
+    HP_BYTE_MAKS: int = 500_000
+    # Kode di QR berlaku sekian menit. Perangkat yang sudah tersambung tidak terpengaruh.
+    HP_KODE_MENIT: int = 10
+    # Jumlah perangkat yang boleh terdaftar sekaligus.
+    HP_MAKS: int = 6
 
     model_config = {
         "env_file": ".env",

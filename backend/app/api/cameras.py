@@ -237,6 +237,9 @@ async def ubah_kamera(camera_id: str, payload: CameraUpdate, db: AsyncSession = 
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=alasan)
 
     record = await repo.update_camera(camera_id, payload)
+    # Nama baru langsung terlihat di halaman HP yang menjadi kamera ini.
+    if payload.name is not None and hasattr(registry.cameras.get(camera_id), "nama"):
+        registry.cameras[camera_id].nama = record.name
     # Tampilan privasi berlaku seketika, tanpa menyalakan ulang kamera.
     if payload.privasi is not None and camera_id in registry.cameras:
         registry.cameras[camera_id].privasi = record.privasi
