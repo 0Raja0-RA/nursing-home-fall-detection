@@ -6,6 +6,7 @@ import { API_BASE } from '../config';
 import { usePengunjung } from '../context/auth';
 import { useLive } from '../context/LiveContext';
 import { useToast } from '../context/toast';
+import KameraSaya from '../components/KameraSaya';
 import MenuKecil from '../components/MenuKecil';
 import { aktifkanSuara, bunyikan, useStatusSuara } from '../hooks/useAlarmSound';
 import { usePengaturan } from '../hooks/usePengaturan';
@@ -398,6 +399,10 @@ export default function SimulationDashboard() {
             {/* Grid kamera. Kamera yang alarm naik ke depan lewat CSS order, bukan
                 menyusun ulang DOM, supaya aliran MJPEG-nya tidak terputus. */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full items-start">
+                {/* Pengunjung menguji deteksi dengan webcam perangkatnya sendiri. Kartunya
+                    selalu paling depan, dan hasilnya hanya untuk pengunjung itu. */}
+                {pengunjung && <KameraSaya />}
+
                 {cameras.length === 0 && (
                     <div role={statusDaftar === 'galat' ? 'alert' : 'status'}
                         className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center text-sm text-slate-500 shadow-sm">

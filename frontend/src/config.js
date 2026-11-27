@@ -31,6 +31,9 @@ export const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') || baw
 
 export const WS_URL = API_BASE.replace(/^http/, 'ws') + '/ws';
 
+/** Kamera pengunjung: gambar webcam dikirim ke sini dan dianalisis tanpa disimpan. */
+export const WS_KAMERA_URL = API_BASE.replace(/^http/, 'ws') + '/ws/kamera-saya';
+
 /** URL lengkap endpoint MJPEG untuk sebuah kamera. */
 export function streamUrl(cameraId) {
     return `${API_BASE}/api/cameras/${cameraId}/stream`;

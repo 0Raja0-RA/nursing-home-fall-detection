@@ -65,6 +65,29 @@ def _tumpang(a: list[float], b: list[float]) -> bool:
     return terkecil > 0 and (lebar * tinggi) / terkecil >= _AMBANG_TUMPANG
 
 
+def perbarui_jejak(
+    jejak: Optional[JejakPemicu],
+    observation: Observation,
+    result: Optional[DetectionResult],
+    fsm: FallStateMachine,
+    settings,
+    sekarang: float,
+) -> Optional[JejakPemicu]:
+    """Jejak orang yang memicu timer, sesudah state machine menerima observasi frame ini.
+
+    Lokasinya hanya dicatat kalau memang ada orang yang terbaca tergeletak; saat
+    simulasi tanpa orang tergeletak, lokasinya tidak diketahui dan semua orang di
+    frame ikut dinilai. Dipakai juga oleh kamera pengunjung, supaya keduanya menilai
+    frame dengan aturan yang sama.
+    """
+    if observation == Observation.TRIGGER_POSTURE:
+        nyata = result is not None and result.posture.value in settings.TRIGGER_CLASSES
+        return JejakPemicu(waktu=sekarang, bbox=result.bbox if nyata else None)
+    if fsm.fall_duration == 0:
+        return None
+    return jejak
+
+
 def pilih_observasi(
     results: list[DetectionResult],
     settings,
@@ -246,14 +269,7 @@ async def camera_pipeline(camera: CameraService, fsm: FallStateMachine):
         pencatat_episode.amati(camera.camera_id, new_state, fsm.fall_duration,
                                registry.sedang_disimulasikan(camera.camera_id))
 
-        # Perbarui jejak orang yang memicu timer. Lokasinya hanya dicatat kalau
-        # memang ada orang yang terbaca tergeletak; saat simulasi tanpa orang
-        # tergeletak, lokasinya tidak diketahui dan semua orang di frame ikut dinilai.
-        if observation == Observation.TRIGGER_POSTURE:
-            nyata = result is not None and result.posture.value in settings.TRIGGER_CLASSES
-            jejak = JejakPemicu(waktu=sekarang, bbox=result.bbox if nyata else None)
-        elif fsm.fall_duration == 0:
-            jejak = None
+        jejak = perbarui_jejak(jejak, observation, result, fsm, settings, sekarang)
 
         # Log diagnosa, sekali per detik: apa yang dilihat model, diterjemahkan
         # jadi apa, dan seberapa jauh timernya. Untuk menjawab "kenapa alarm tidak

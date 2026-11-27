@@ -25,6 +25,7 @@ from app.api import alerts, auth, cameras, settings, shift
 from app.core.config import get_settings
 from app.db.database import init_db
 from app.websocket.ws_manager import router as ws_router
+from app.websocket.kamera_pengunjung import router as kamera_pengunjung_router
 
 from app.core.logging import get_logger
 log = get_logger("app.main")
@@ -123,6 +124,8 @@ app.include_router(cameras.router, prefix="/api/cameras", tags=["Cameras"], depe
 app.include_router(settings.router, prefix="/api/settings", tags=["Settings"], dependencies=_login)
 app.include_router(shift.router, prefix="/api/ringkasan-shift", tags=["Shift"], dependencies=_login)
 app.include_router(ws_router, tags=["WebSocket"])
+# Webcam pengunjung: dianalisis lalu dibuang, hasilnya hanya untuk pengunjung itu.
+app.include_router(kamera_pengunjung_router, tags=["WebSocket"])
 
 
 @app.get("/api/health", tags=["Health"])

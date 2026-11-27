@@ -83,6 +83,41 @@ graph TD
     SM -->|alert record| DB[(SQLite)]
 ```
 
+### Kamera pengunjung (webcam dari browser)
+
+Pengunjung yang sudah masuk bisa menguji deteksi dengan webcam perangkatnya sendiri, tanpa
+kamera yang terpasang di server. Kartu "Kamera Anda" di halaman Pemantauan meminta izin
+kamera begitu tampil, lalu mengirim gambar JPEG selebar 640 px ke `/ws/kamera-saya`. Gambar
+berikutnya baru dikirim setelah hasil gambar sebelumnya datang.
+
+```mermaid
+graph LR
+    BR[Browser pengunjung] -->|JPEG, maks. 5 per detik| WSK[/ws/kamera-saya]
+    WSK --> IS2[run_inference]
+    IS2 --> PO[pilih_observasi + state machine]
+    PO -->|hasil, alarm| BR
+    PO -.->|bila pengunjung menekan Start| TGP[Telegram, chat pribadi]
+```
+
+- Model, pemilihan observasi, jejak pemicu, dan state machine sama dengan kamera biasa
+  (`app/services/kamera_pengunjung.py`).
+- Tidak ada yang disimpan dan tidak ada yang disiarkan: tidak ada baris `alerts`, foto, klip,
+  atau episode, dan hasilnya hanya kembali ke pengunjung itu. Gambar hanya ada di memori
+  selama dianalisis.
+- Telegram hanya ke chat pribadi. Tombol "Kirim alarm ke Telegram saya" membuka
+  `t.me/<bot>?start=<kode>`. Kode itu milik satu sesi, dan bot menghubungkan chat-nya saat
+  pengunjung menekan Start. Untuk ini cukup token bot; grup tidak wajib.
+- Batasnya ada di `config.py`:
+  - `KAMERA_PENGUNJUNG_MAKS` (bawaan 3 sesi; 0 mematikan fitur);
+  - `KAMERA_PENGUNJUNG_FPS` (5);
+  - `KAMERA_PENGUNJUNG_BYTE_MAKS`;
+  - sesi tanpa gambar selama `KAMERA_PENGUNJUNG_DIAM_DETIK` ditutup;
+  - pesan Telegram paling sering sekali tiap `KAMERA_PENGUNJUNG_JEDA_TELEGRAM` detik.
+
+  Semua sesi berbagi antrean model dengan kamera biasa, jadi setiap sesi tambahan
+  menurunkan laju analisis semua kamera.
+- Browser hanya membuka kamera di alamat https atau localhost.
+
 ## State Machine Diagram
 
 ```mermaid

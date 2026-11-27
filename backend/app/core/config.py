@@ -165,6 +165,22 @@ class Settings(BaseSettings):
     DEMO_PASSWORD: str = ""
     DEMO_NAME: str = "Tim FallDetect"
 
+    # ---- Kamera pengunjung (webcam dari browser) -----------
+    # Pengunjung yang sudah masuk bisa menguji deteksi dengan webcam perangkatnya sendiri.
+    # Browser mengirim gambar ke /ws/kamera-saya, server menjalankan model dan state
+    # machine yang sama, dan hasilnya hanya kembali ke pengunjung itu. Tidak ada yang
+    # disimpan. Semua sesi berbagi antrean model dengan kamera biasa, jadi jumlahnya
+    # dibatasi supaya kamera yang sungguhan tidak ikut melambat. 0 = fitur mati.
+    KAMERA_PENGUNJUNG_MAKS: int = 3
+    # Batas analisis per sesi. Browser sendiri mengirim paling cepat sekian gambar per detik.
+    KAMERA_PENGUNJUNG_FPS: float = 5.0
+    # Gambar yang lebih besar dari ini ditolak: browser mengirim JPEG selebar 640 px.
+    KAMERA_PENGUNJUNG_BYTE_MAKS: int = 500_000
+    # Sesi tanpa gambar selama ini ditutup, misalnya tab yang disembunyikan.
+    KAMERA_PENGUNJUNG_DIAM_DETIK: float = 30.0
+    # Jarak minimal antarpesan Telegram dari satu sesi, supaya chat tidak dibanjiri.
+    KAMERA_PENGUNJUNG_JEDA_TELEGRAM: float = 30.0
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

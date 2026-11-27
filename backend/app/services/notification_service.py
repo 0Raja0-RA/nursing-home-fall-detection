@@ -71,6 +71,31 @@ def dikonfigurasi() -> bool:
     return bool(s.TELEGRAM_BOT_TOKEN and s.TELEGRAM_CHAT_ID)
 
 
+def bot_tersedia() -> bool:
+    """Token bot terisi. Cukup untuk chat pribadi, misalnya tautan "Kirim alarm ke
+    Telegram saya" di kamera pengunjung, walaupun grup belum diatur."""
+    return bool(get_settings().TELEGRAM_BOT_TOKEN)
+
+
+_nama_bot: Optional[str] = None
+
+
+async def nama_bot() -> Optional[str]:
+    """Username bot tanpa @, dari getMe, dan disimpan setelah berhasil sekali.
+
+    Dipakai untuk tautan t.me/<bot>?start=<kode>, jadi tidak perlu diisi di .env.
+    None kalau bot belum diatur atau Telegram tidak bisa dihubungi.
+    """
+    global _nama_bot
+    if _nama_bot is None and bot_tersedia():
+        ok, alasan, isi = await _panggil("getMe", json_={}, timeout=5.0)
+        if ok:
+            _nama_bot = (isi.get("result") or {}).get("username") or None
+        else:
+            log.info(f"⚠️  Nama bot Telegram tidak terbaca: {alasan}")
+    return _nama_bot
+
+
 def _lokal(waktu) -> Optional[datetime]:
     """Waktu UTC tanpa zona (datetime atau teks ISO) menjadi jam setempat."""
     if waktu is None:
@@ -376,6 +401,27 @@ async def tandai_diterima(message_id: int) -> None:
     })
     if not ok:
         await kirim_teks("Catatan tersimpan di Riwayat Insiden.", label="tanda catatan", balas_ke=message_id)
+
+
+async def kirim_ke_chat(chat_id: int, teks: str, foto: Optional[bytes] = None) -> bool:
+    """Satu pesan ke chat pribadi, bukan ke grup, dilindungi dari penerusan.
+
+    Tanpa percobaan ulang: pesan ini untuk uji kamera pengunjung, dan kegagalannya
+    cukup dikabarkan di halaman pengunjung itu.
+    """
+    if not bot_tersedia():
+        return False
+    if foto:
+        data = {"chat_id": str(chat_id), "caption": teks, "parse_mode": "HTML", "protect_content": "true"}
+        ok, alasan, _ = await _panggil("sendPhoto", data=data,
+                                       files={"photo": ("kamera.jpg", foto, "image/jpeg")})
+    else:
+        ok, alasan, _ = await _panggil("sendMessage", json_={
+            "chat_id": chat_id, "text": teks, "parse_mode": "HTML", "protect_content": True,
+        })
+    if not ok:
+        log.info(f"⚠️  Pesan Telegram ke chat pribadi gagal: {alasan}")
+    return ok
 
 
 async def kirim_teks(teks: str, label: str = "pesan", balas_ke: Optional[int] = None) -> bool:

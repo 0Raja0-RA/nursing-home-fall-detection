@@ -131,6 +131,44 @@ async def tangani_balasan(pesan: dict) -> None:
     await ns.tandai_diterima(pesan.get("message_id"))
 
 
+async def tangani_start(pesan: dict) -> None:
+    """/start <kode> di chat pribadi: kirim alarm uji kamera pengunjung ke chat ini.
+
+    Kodenya berasal dari tautan "Kirim alarm ke Telegram saya" di halaman pengunjung,
+    jadi hanya orang yang membuka halaman itu yang bisa menghubungkan chat-nya. Bot
+    tidak bisa memulai percakapan sendiri; karena itulah pengunjung perlu menekan Start.
+    """
+    chat = pesan.get("chat") or {}
+    if chat.get("type") != "private" or chat.get("id") is None:
+        return
+    from app.services import kamera_pengunjung
+
+    bagian = (pesan.get("text") or "").split(maxsplit=1)
+    kode = bagian[1].strip() if len(bagian) > 1 else ""
+    # Nama depannya saja: ditampilkan di kartu pengunjung sendiri, bukan di catatan insiden.
+    pengirim = pesan.get("from") or {}
+    nama = (pengirim.get("first_name") or pengirim.get("username") or "").strip()
+    sesi = await kamera_pengunjung.hubungkan_telegram(kode, chat["id"], nama) if kode else None
+    if sesi is not None:
+        teks = ("Terhubung ke FallDetect. Selama kartu Kamera Anda masih terbuka, setiap kemungkinan "
+                "jatuh yang terbaca dari kamera itu dikirim ke sini, dengan foto yang diburamkan.")
+    elif kode:
+        teks = ("Tautan ini sudah tidak berlaku. Buka lagi kartu Kamera Anda di FallDetect, lalu tekan "
+                "\"Kirim alarm ke Telegram saya\".")
+    else:
+        teks = ("Bot ini mengirim alarm uji dari kamera Anda sendiri di FallDetect. Masuk ke dashboard, "
+                "lalu tekan \"Kirim alarm ke Telegram saya\" di kartu Kamera Anda.")
+    await ns.kirim_ke_chat(chat["id"], teks)
+
+
+async def tangani_pesan(pesan: dict) -> None:
+    """Pesan masuk: /start di chat pribadi, atau balasan ke pesan alarm di grup."""
+    if (pesan.get("text") or "").startswith("/start") and (pesan.get("chat") or {}).get("type") == "private":
+        await tangani_start(pesan)
+    else:
+        await tangani_balasan(pesan)
+
+
 async def _ambil_update(offset: Optional[int]) -> tuple[bool, str, list]:
     payload = {"timeout": 25, "allowed_updates": ["callback_query", "message"]}
     if offset is not None:
@@ -141,7 +179,8 @@ async def _ambil_update(offset: Optional[int]) -> tuple[bool, str, list]:
 
 async def jalankan_penerima() -> None:
     """Loop long polling. Berhenti hanya saat task-nya dibatalkan (backend dimatikan)."""
-    if not ns.dikonfigurasi():
+    # Cukup token bot: tanpa grup pun, bot tetap melayani /start dari kamera pengunjung.
+    if not ns.bot_tersedia():
         log.info("Penerima tombol Telegram tidak dijalankan: Telegram belum dikonfigurasi.")
         return
     log.info("📨 Penerima tombol dan balasan Telegram berjalan")
@@ -167,7 +206,7 @@ async def jalankan_penerima() -> None:
                     if "callback_query" in u:
                         await tangani_callback(u["callback_query"])
                     elif "message" in u:
-                        await tangani_balasan(u["message"])
+                        await tangani_pesan(u["message"])
                 except Exception as e:      # satu pembaruan rusak tidak boleh menghentikan loop
                     log.info(f"⚠️  Gagal menangani pembaruan Telegram: {ns._sensor(str(e))}")
         except asyncio.CancelledError:
