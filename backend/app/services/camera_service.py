@@ -36,7 +36,8 @@ log = get_logger("app.services.camera_service")
 # Resolusi yang diminta dari kamera lokal (lebar, tinggi). Lihat _buka_capture.
 RESOLUSI_KAMERA_LOKAL = (640, 480)
 
-# Derajat searah jarum jam -> kode rotasi OpenCV. None = tanpa rotasi.
+# Derajat searah jarum jam -> kode rotasi OpenCV. None = tanpa rotasi. Jangan teruskan None
+# ke cv2.rotate: OpenCV 5.0.0 membacanya sebagai kode 0, yaitu ROTATE_90_CLOCKWISE.
 _ROTATE_CODES = {
     0: None,
     90: cv2.ROTATE_90_CLOCKWISE,
@@ -237,7 +238,7 @@ def tes_koneksi(source: str, rotate: int = 0, batas: float = 4.0) -> dict:
                 break
         if frame is None:
             return {"ok": False, "pesan": f"Tidak ada gambar yang masuk dalam {batas:.0f} detik."}
-        if rotate in _ROTATE_CODES:
+        if _ROTATE_CODES.get(rotate) is not None:
             frame = cv2.rotate(frame, _ROTATE_CODES[rotate])
         tinggi, lebar = frame.shape[:2]
         durasi = _time.monotonic() - pertama

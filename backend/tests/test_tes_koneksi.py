@@ -38,6 +38,16 @@ def test_tes_koneksi_berkas_video(video):
     assert cv2.imdecode(np.frombuffer(h["jpeg"], np.uint8), cv2.IMREAD_COLOR) is not None
 
 
+def test_tes_koneksi_tanpa_rotasi(video):
+    # Rotasi 0 dulu ikut memutar 90 derajat: OpenCV membaca cv2.rotate(frame, None)
+    # sebagai ROTATE_90_CLOCKWISE.
+    h = tes_koneksi(video, rotate=0)
+    assert h["ok"] is True
+    assert (h["lebar"], h["tinggi"]) == (64, 48), "rotasi 0 tidak memutar gambar"
+    pratinjau = cv2.imdecode(np.frombuffer(h["jpeg"], np.uint8), cv2.IMREAD_COLOR)
+    assert pratinjau.shape[:2] == (48, 64), "pratinjau seukuran frame asli"
+
+
 def test_tes_koneksi_gagal_dengan_alasan(tmp_path):
     h = tes_koneksi(str(tmp_path / "tidak-ada.mp4"))
     assert h["ok"] is False and "tidak ditemukan" in h["pesan"]
