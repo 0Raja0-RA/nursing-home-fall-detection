@@ -48,8 +48,8 @@ def test_jpeg_asli_hanya_saat_diminta_dan_berprivasi():
     assert _jpeg_dan_klip(_gambar(), [], settings, False, "utuh", True)[2] is None
 
 
-def test_kamera_baru_bawaannya_buram():
-    assert CameraCreate(name="Kamar 101", source="0").privasi == "buram"
+def test_kamera_baru_bawaannya_utuh():
+    assert CameraCreate(name="Kamar 101", source="0").privasi == "utuh"
 
 
 @pytest.mark.asyncio

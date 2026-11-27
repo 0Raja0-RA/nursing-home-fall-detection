@@ -9,7 +9,7 @@ import logo from '../assets/logo-falldetect.svg';
 const DATA_DISIMPAN = [
     {
         apa: 'Video langsung',
-        isi: 'Tidak direkam terus-menerus. Gambar diproses saat itu juga; hanya 45 detik terakhir yang ditahan di memori, dan baru disimpan bila ada alarm. Tampilan tiap kamera bisa utuh, buram, atau kerangka tubuh saja, dan kamera baru bawaannya buram.',
+        isi: 'Tidak direkam terus-menerus. Gambar diproses saat itu juga; hanya 45 detik terakhir yang ditahan di memori, dan baru disimpan bila ada alarm. Tampilan tiap kamera bisa utuh, buram, atau kerangka tubuh saja. Kamera baru tampil utuh sampai tampilannya diubah.',
         siapa: 'tim perawat yang sudah masuk, dan pengunjung pameran lewat QR di stand, dengan tampilan yang sama',
     },
     {

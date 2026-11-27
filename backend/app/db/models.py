@@ -38,8 +38,8 @@ class CameraRecord(Base):
     enabled = Column(Boolean, nullable=False, default=True)
     # Tampilan video: utuh | buram | kerangka. Model selalu membaca gambar asli; ini hanya
     # yang ditayangkan, disimpan sebagai foto dan klip, dan dikirim ke Telegram. Kamera
-    # baru bawaannya buram; kamera yang sudah ada sebelum kolom ini tetap utuh.
-    privasi = Column(String, nullable=False, default="buram", server_default="utuh")
+    # baru bawaannya utuh (diputuskan 2026-11-27); buram atau kerangka dipilih lewat Atur.
+    privasi = Column(String, nullable=False, default="utuh", server_default="utuh")
     # Letak ruang di denah unit pada layar dinding (mulai 1). Kosong = belum diletakkan.
     denah_baris = Column(Integer, nullable=True)
     denah_kolom = Column(Integer, nullable=True)

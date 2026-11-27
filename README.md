@@ -414,7 +414,7 @@ menulis namanya sendiri, jadi di laptop terlihat jelas mana HP Anda dan mana HP 
 3. Tekan **Mulai kamera** di HP, lalu izinkan kamera.
 4. Di laptop, HP itu muncul di bagian **Pilih HP Anda** dengan nama, jenis HP, dan gambar
    kecilnya. Tekan **Pakai sebagai kamera** pada HP Anda. Kameranya langsung masuk Daftar
-   Kamera dengan video buram (ubah lewat **Atur**), lalu alarm, riwayat, dan Telegram
+   Kamera dengan video utuh (ubah lewat **Atur**), lalu alarm, riwayat, dan Telegram
    berjalan seperti kamera lain.
 5. Bila `TELEGRAM_LINK_GRUP` diisi (lihat [langkah Telegram](#5-opsional-notifikasi-telegram)),
    dialog yang sama menampilkan QR grup Telegram di **Terima alarm di Telegram**. Pindai dengan

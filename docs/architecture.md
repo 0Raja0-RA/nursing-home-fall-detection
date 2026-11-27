@@ -238,7 +238,8 @@ berasal dari riset referensi UI/UX proyek ini (audit 41 temuan, rencana Tahap 1 
    Telegram, dan foto serta klip dihapus otomatis setelah masa simpannya (bawaan 30 dan 7
    hari, terlihat di Pengaturan).
    Tampilan video diatur per kamera: utuh, buram, atau kerangka saja; kamera baru bawaannya
-   buram. Saat ada alarm, perawat yang masuk bisa membuka video asli 15 detik, dan setiap
+   utuh sejak 2026-11-27 (sebelumnya buram), dan buram atau kerangka dipilih lewat Atur. Saat
+   ada alarm, perawat yang masuk bisa membuka video asli 15 detik, dan setiap
    pembukaan dicatat. Tidak ada pengenalan wajah. Landing page menjelaskan semua ini kepada
    orang di luar tim, di bagian "Apa yang disimpan, dan siapa yang melihat".
 8. **Latihan tidak boleh tertukar dengan kejadian nyata.** Latihan berwarna biru, bernada

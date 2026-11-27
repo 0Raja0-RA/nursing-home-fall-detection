@@ -744,7 +744,7 @@ function PanelSambungHP({ onKameraBaru }) {
         try {
             const r = await api('/api/cameras/', { method: 'POST', json: { name: p.nama, source: p.source, rotate: 0 } });
             if (!r.ok) throw new Error(await bacaGalat(r));
-            setKabar({ tipe: 'ok', teks: `${p.nama} sekarang kamera di Daftar Kamera. Videonya tampil buram; ubah lewat Atur.` });
+            setKabar({ tipe: 'ok', teks: `${p.nama} sekarang kamera di Daftar Kamera. Videonya tampil utuh; ubah lewat Atur.` });
             onKameraBaru();
             ambilPerangkat();
         } catch (err) {

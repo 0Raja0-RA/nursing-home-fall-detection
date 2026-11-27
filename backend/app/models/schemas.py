@@ -252,7 +252,7 @@ class CameraBase(BaseModel):
     )
     rotate: int = Field(0, description="Rotasi searah jarum jam: 0, 90, 180, atau 270")
     enabled: bool = Field(True, description="Kamera dinyalakan saat backend start")
-    privasi: Privasi = Field("buram", description="Tampilan video: utuh, buram, atau kerangka saja")
+    privasi: Privasi = Field("utuh", description="Tampilan video: utuh, buram, atau kerangka saja")
 
     @field_validator("name", "source")
     @classmethod
