@@ -33,12 +33,13 @@ class Settings(BaseSettings):
         Path(__file__).resolve().parents[3] / "ml" / "models" / "fall_detection" / "weights" / "best.pt"
     )
     # Model kedua: estimasi pose (17 keypoint). Dipakai mode "pose".
-    # Berkas rilis standar Ultralytics; kalau belum ada, diunduh otomatis saat
-    # pertama dipakai. Jangan tulis nama telanjang "yolo11n-pose.pt" di kode --
+    # YOLO11m-pose rilis standar Ultralytics: model yang berjalan saat pameran
+    # (konfirmasi Raja, 2026-11-27). Kalau belum ada, diunduh otomatis saat
+    # pertama dipakai. Jangan tulis nama telanjang "yolo11m-pose.pt" di kode --
     # Ultralytics akan meresolusinya relatif ke working directory dan mengunduh
     # salinan baru ke sana, bukan memakai berkas yang sudah ada di repo.
     POSE_MODEL_PATH: str = str(
-        Path(__file__).resolve().parents[3] / "ml" / "models" / "fall_detection" / "weights" / "yolo11n-pose.pt"
+        Path(__file__).resolve().parents[3] / "ml" / "models" / "fall_detection" / "weights" / "yolo11m-pose.pt"
     )
     # Mode detektor bawaan saat database masih kosong: "bbox" | "pose".
     # Nilai yang benar-benar dipakai dibaca dari tabel app_settings saat startup.
@@ -107,7 +108,9 @@ class Settings(BaseSettings):
     # Dipakai sebagai kamera bawaan saat tabel `cameras` masih kosong. Setelah ada
     # kamera terdaftar, sumbernya diambil dari database (bisa diatur dari dashboard).
     CAMERA_SOURCE: str = "0"  # "0" = webcam, atau URL RTSP
-    CAMERA_FPS: int = 15
+    # 10, sama dengan pameran. Di CPU tanpa GPU, YOLO11m-pose sendiri hanya sanggup
+    # sekitar 4 frame per detik; timer tetap mengikuti waktu nyata (MAX_FRAME_GAP_SEC).
+    CAMERA_FPS: int = 10
     # Batas jumlah kamera. Inference berjalan di CPU, jadi tiap kamera menambah
     # beban secara linear -- batas ini mencegah sistem melambat diam-diam.
     MAX_CAMERAS: int = 4
@@ -128,8 +131,9 @@ class Settings(BaseSettings):
     # Tunda pengiriman pesan alarm ke Telegram sekian detik sesudah dashboard berbunyi,
     # supaya pengamat dashboard sempat menekan tombol silang pada alarm yang jelas salah
     # dan grup tidak ikut terganggu. 0 = langsung terkirim (perilaku lama). Harga yang
-    # dibayar: jatuh sungguhan sampai ke HP perawat selambat ini.
-    TELEGRAM_TUNDA_DETIK: float = 0.0
+    # dibayar: jatuh sungguhan sampai ke HP perawat selambat ini. Bawaan 10, sama
+    # dengan pameran.
+    TELEGRAM_TUNDA_DETIK: float = 10.0
     # Tautan undangan grup (https://t.me/+...). Bila diisi, dialog Sambungkan HP menampilkan
     # QR-nya supaya HP lain bisa masuk grup penerima alarm. Siapa pun yang memegang tautan ini
     # bisa masuk grup, jadi isi hanya di backend/.env, jangan di kode: repo ini publik.

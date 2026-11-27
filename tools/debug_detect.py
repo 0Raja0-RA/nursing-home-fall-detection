@@ -58,7 +58,7 @@ def main() -> None:
     frame = ambil_frame(args.sumber, args.frame)
     print(f"Ukuran frame: {frame.shape[1]}x{frame.shape[0]}\n")
 
-    for mode, berkas in (("bbox", "best.pt"), ("pose", "yolo11n-pose.pt")):
+    for mode, berkas in (("bbox", "best.pt"), ("pose", "yolo11m-pose.pt")):
         path = BOBOT / berkas
         if not path.exists():
             print(f"[{mode}] dilewati: {path} tidak ada\n")

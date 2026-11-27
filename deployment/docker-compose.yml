@@ -26,7 +26,7 @@ services:
     env_file:
       - .env
     volumes:
-      # Bobot model dari repo. Bila yolo11n-pose.pt tidak ada, Ultralytics
+      # Bobot model dari repo. Bila yolo11m-pose.pt tidak ada, Ultralytics
       # mengunduh model pose resmi saat frame pertama.
       - ../ml/models:/app/ml/models:ro
       # Video untuk kamera. Webcam laptop tidak bisa dibuka dari dalam Docker di Windows.

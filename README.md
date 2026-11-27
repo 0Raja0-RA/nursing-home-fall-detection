@@ -119,15 +119,23 @@ mudah tertukar, dan kalau tertukar kelasnya kacau tanpa pesan error:
 
 Halaman **Pengaturan** punya pilihan model, ditampilkan sebagai dua kartu: **Kerangka tubuh**
 (mode `pose`) dan **Kotak tubuh** (mode `bbox`), masing-masing dengan akibatnya. Selain `best.pt` di atas, ada mode
-**Pose Estimation** yang memakai `yolo11n-pose.pt` — model rilis standar
-Ultralytics, bukan hasil training kita. Taruh di folder yang sama:
+**Pose Estimation** yang memakai `yolo11m-pose.pt` — model rilis standar
+Ultralytics, bukan hasil training kita, dan model yang berjalan saat pameran. Taruh di
+folder yang sama:
 
 ```
-ml\models\fall_detection\weights\yolo11n-pose.pt
+ml\models\fall_detection\weights\yolo11m-pose.pt
 ```
 
-Kalau berkasnya tidak ada, Ultralytics mengunduhnya otomatis saat mode itu
+Kalau berkasnya tidak ada, Ultralytics mengunduhnya otomatis (sekitar 40 MB) saat mode itu
 pertama dipilih — tapi itu butuh internet, jadi sebaiknya disiapkan sebelum demo.
+
+Nilai bawaannya mengikuti pameran: kamera diproses paling banyak 10 frame per detik
+(`CAMERA_FPS`), dan pesan alarm ke Telegram ditunda 10 detik (`TELEGRAM_TUNDA_DETIK`)
+supaya alarm yang jelas salah sempat ditutup dari dashboard. Tanpa GPU, YOLO11m-pose
+butuh sekitar 260 ms per frame di laptop tim (Ryzen 7 8845HS), jadi satu kamera terproses
+sekitar 4 frame per detik, dan jumlah itu terbagi ke semua kamera yang menyala. Timer
+jatuh tetap mengikuti waktu nyata.
 
 Bedanya: mode `bbox` membaca kelas postur langsung dari model custom kita,
 sedangkan mode `pose` menghitung postur dari sudut tulang belakang antara titik
@@ -281,7 +289,7 @@ Catatan:
 - Image memakai PyTorch versi CPU, tanpa GPU, dan berukuran sekitar 2,8 GB. Build pertama
   mengunduh Node, Python, dan PyTorch, jadi butuh internet; di koneksi lambat bisa sekitar
   30 menit. Build berikutnya memakai cache dan jauh lebih cepat.
-- Bobot model dibaca dari `ml/models` (langkah 3 Quick Start). Bila `yolo11n-pose.pt` tidak
+- Bobot model dibaca dari `ml/models` (langkah 3 Quick Start). Bila `yolo11m-pose.pt` tidak
   ada, Ultralytics mengunduh model pose resmi saat frame pertama.
 - Database, foto kejadian, dan klip tersimpan di volume `falldetect-data`.
   `docker compose down` mematikan container tanpa menghapus data; tambahkan `-v` untuk ikut

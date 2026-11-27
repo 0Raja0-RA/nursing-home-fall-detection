@@ -143,8 +143,8 @@ def _muat(mode: str):
                 # Tetap dicatat di log supaya kalau ini terjadi saat demo tanpa
                 # internet, penyebab gagalnya langsung kelihatan.
                 log.info(f"⚠️ Model pose tidak ada di '{path}'.")
-                log.info("   Ultralytics akan mengunduh 'yolo11n-pose.pt' (butuh internet).")
-                path = "yolo11n-pose.pt"
+                log.info("   Ultralytics akan mengunduh 'yolo11m-pose.pt' (butuh internet).")
+                path = "yolo11m-pose.pt"
         else:
             path = settings.MODEL_PATH
             if not Path(path).exists():
