@@ -107,7 +107,7 @@ if defined DEMO_USERNAME if defined DEMO_PASSWORD set "AKUN_ADA=1"
 if not defined AKUN_ADA (
     echo [PERHATIAN] Akun dashboard belum diatur. Tanpa akun tidak ada yang bisa masuk.
     echo             Salin backend\.env.example menjadi backend\.env, lalu isi
-    echo             DEMO_USERNAME dan DEMO_PASSWORD. Lihat README langkah 4.
+    echo             DEMO_USERNAME dan DEMO_PASSWORD. Lihat README bagian Menjalankan.
     echo.
     pause
 )
