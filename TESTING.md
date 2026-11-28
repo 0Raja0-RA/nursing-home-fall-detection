@@ -503,7 +503,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest tests\ -q
 ```
 
-Saat ini **190 test** dan semuanya harus lulus. Tidak ada yang menghubungi Telegram, kamera, atau internet sungguhan: semuanya memakai server tiruan dan database di memori.
+Saat ini **333 test** dan semuanya harus lulus. Tidak ada yang menghubungi Telegram, kamera, atau internet sungguhan: semuanya memakai server tiruan dan database di memori.
 
 ---
 

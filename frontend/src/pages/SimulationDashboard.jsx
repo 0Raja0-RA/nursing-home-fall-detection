@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Clock, Eye, EyeOff, FlaskConical, Monitor, Send, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { Clock, Eye, EyeOff, FlaskConical, Monitor, Send, Video, VideoOff, VolumeX } from 'lucide-react';
 import { api, bacaGalat, PESAN_TERPUTUS } from '../api';
 import { API_BASE } from '../config';
 import { usePengunjung } from '../context/auth';
@@ -17,6 +17,9 @@ import { msDari, useJam } from '../waktu';
 
 const CHIP = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap';
 const CHIP_TENANG = `${CHIP} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300`;
+// Chip yang meminta tindakan (Telegram, suara): garis lebih tegas dan teks lebih gelap
+// daripada chip tenang, tanpa warna baru (prinsip 3).
+const CHIP_TINDAK = `${CHIP} bg-white dark:bg-slate-900 border border-slate-400 dark:border-slate-500 text-slate-800 dark:text-slate-100 font-medium`;
 const PILIHAN_JEDA = [15, 30, 60];
 
 // Rasio video tiap kamera, disimpan di luar komponen supaya kartu langsung berukuran
@@ -245,13 +248,31 @@ export default function SimulationDashboard() {
                 ? `${CHIP} border border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950 dark:text-blue-100`
                 : CHIP_TENANG;
 
+    // Kalimat status: titik pandang pertama halaman. Fakta yang tenang (kamera aktif, 0 alarm,
+    // suara aktif) cukup dibaca di sini, jadi chipnya tidak ditampilkan lagi.
+    const adaKalimat = statusDaftar === 'siap' && cameras.length > 0;
+    const kalimatKamera = jumlahAktif === cameras.length
+        ? (cameras.length === 1 ? 'Kamera terpantau' : `Semua ${cameras.length} kamera terpantau`)
+        : `${jumlahAktif} dari ${cameras.length} kamera terpantau`;
+    const belumDirespons = alarmSungguhan.filter((a) => !a.claimed_by).length;
+    let kalimatUtama = kalimatKamera;
+    let kalimatSampingan = '';
+    if (connected && belumDirespons) {
+        kalimatUtama = `${belumDirespons} alarm belum direspons`;
+        kalimatSampingan = kalimatKamera;
+    } else if (connected && alarmSungguhan.length) {
+        kalimatUtama = `${alarmSungguhan.length} alarm sedang ditangani`;
+        kalimatSampingan = kalimatKamera;
+    } else if (connected) {
+        kalimatUtama = `${kalimatKamera}, ${alerts.length ? 'hanya alarm latihan' : 'tidak ada alarm'}`;
+    }
+    // Satu kamera mengisi lebar halaman, sama seperti kamera yang alarm (prinsip 9).
+    const kameraTunggal = !pengunjung && cameras.length === 1;
+
     return (
         <div className="p-4 md:p-8 w-full max-w-full min-w-0 overflow-x-hidden">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
-                <div>
-                    <h1 className="text-xl md:text-2xl font-bold">Pemantauan Kamera</h1>
-                    <p className="text-xs md:text-sm text-slate-500">Status setiap kamera, diperbarui langsung.</p>
-                </div>
+                <h1 className="text-xl md:text-2xl font-bold">Pemantauan Kamera</h1>
                 {!pengunjung && <div className="flex flex-wrap gap-2">
                 <Link
                     to="/dinding"
@@ -330,13 +351,25 @@ export default function SimulationDashboard() {
             )}
 
             {/* Ringkasan: perawat tahu keadaan semua kamera tanpa memindai tiap kartu. */}
+            {adaKalimat && (
+                <p className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-2.5 text-lg md:text-xl font-semibold text-slate-800 dark:text-slate-100">
+                        {/* Titik merah penuh hanya untuk alarm sungguhan yang belum direspons (prinsip 3). */}
+                        <span aria-hidden="true" className={`w-2.5 h-2.5 shrink-0 rounded-full ${connected && belumDirespons ? 'bg-red-600' : 'border-2 border-current'}`} />
+                        {kalimatUtama}
+                    </span>
+                    {kalimatSampingan && <span className="text-sm text-slate-600 dark:text-slate-300">{kalimatSampingan}</span>}
+                </p>
+            )}
             <div className="flex flex-wrap items-center gap-2 mb-6" aria-label="Ringkasan sistem">
-                <span className={CHIP_TENANG}>
-                    <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                    {statusDaftar === 'siap'
-                        ? <><b className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{jumlahAktif}/{cameras.length}</b> kamera aktif</>
-                        : statusDaftar === 'memuat' ? 'Memuat kamera…' : 'Status kamera tidak diketahui'}
-                </span>
+                {!adaKalimat && (
+                    <span className={CHIP_TENANG}>
+                        <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                        {statusDaftar === 'siap'
+                            ? <><b className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{jumlahAktif}/{cameras.length}</b> kamera aktif</>
+                            : statusDaftar === 'memuat' ? 'Memuat kamera…' : 'Status kamera tidak diketahui'}
+                    </span>
+                )}
                 {jumlahTerputus > 0 && !tanpaKabar && (
                     <span className={`${CHIP} border border-dashed border-slate-400 dark:border-slate-500 text-slate-700 dark:text-slate-200`}>
                         <VideoOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -359,30 +392,37 @@ export default function SimulationDashboard() {
                 {/* Merah penuh hanya bila ada alarm sungguhan yang belum diklaim (prinsip 3). Selama
                     WebSocket putus, angka alarm tidak terbaru, jadi tidak ditulis seolah tenang. */}
                 {connected ? (
-                    <span className={chipAlarm}>
-                        <b className="font-semibold tabular-nums">{alerts.length}</b> alarm
-                    </span>
+                    // "0 alarm" sudah terbaca di kalimat status.
+                    (alerts.length > 0 || !adaKalimat) && (
+                        <span className={chipAlarm}>
+                            <b className="font-semibold tabular-nums">{alerts.length}</b> alarm
+                        </span>
+                    )
                 ) : (
                     <span className={`${CHIP} border border-dashed border-slate-400 dark:border-slate-500 text-slate-700 dark:text-slate-200`}>
                         Alarm tidak terpantau
                     </span>
                 )}
-                {!pengunjung && <span className={CHIP_TENANG}>
-                    {suara === 'aktif'
-                        ? <><Volume2 className="w-3.5 h-3.5" aria-hidden="true" /> Suara aktif</>
-                        : <><VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> Suara belum aktif</>}
+                {/* Suara dan Telegram hanya tampil bila perlu ditindak. Tes suara tetap ada di Pengaturan. */}
+                {!pengunjung && suara !== 'aktif' && <span className={CHIP_TINDAK}>
+                    <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> Suara belum aktif
                     <button
                         type="button"
                         onClick={tesSuara}
-                        className="ml-1 inline-flex items-center pointer-coarse:min-h-11 pointer-coarse:-my-3 font-medium text-slate-800 dark:text-slate-100 underline underline-offset-2"
+                        className="ml-1 inline-flex items-center pointer-coarse:min-h-11 pointer-coarse:-my-3 font-semibold underline underline-offset-2"
                     >
                         Tes suara
                     </button>
                 </span>}
-                {pengaturan && !pengunjung && (
-                    <span className={CHIP_TENANG}>
-                        <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                        {pengaturan.telegram_configured ? 'Telegram aktif' : 'Telegram belum dikonfigurasi'}
+                {pengaturan && !pengunjung && !pengaturan.telegram_configured && (
+                    <span className={CHIP_TINDAK}>
+                        <Send className="w-3.5 h-3.5" aria-hidden="true" /> Telegram belum dikonfigurasi
+                        <Link
+                            to="/dashboard/settings"
+                            className="ml-1 inline-flex items-center pointer-coarse:min-h-11 pointer-coarse:-my-3 font-semibold underline underline-offset-2"
+                        >
+                            Atur
+                        </Link>
                     </span>
                 )}
                 <label className={`${CHIP_TENANG} cursor-pointer md:ml-auto`}>
@@ -458,7 +498,7 @@ export default function SimulationDashboard() {
                             id={`kamera-${cam.camera_id}`}
                             aria-label={`${cam.name}: ${status.label}`}
                             style={{ order: jatuh ? -2 : berbaring ? -1 : 0 }}
-                            className={`relative scroll-mt-24 bg-white dark:bg-slate-900 rounded-2xl border overflow-hidden shadow-sm ${jatuh ? 'lg:col-span-2' : ''} ${bingkai}`}
+                            className={`relative scroll-mt-24 bg-white dark:bg-slate-900 rounded-2xl border overflow-hidden shadow-sm ${jatuh || kameraTunggal ? 'lg:col-span-2' : ''} ${bingkai}`}
                         >
                             {/* Hanya tepinya yang berdenyut, tidak lebih cepat dari sekali per detik,
                                 dan diam bila pengguna meminta gerak dikurangi. */}
@@ -522,8 +562,10 @@ export default function SimulationDashboard() {
                                 </div>
                             </header>
 
+                            {/* Tinggi video dibatasi supaya kamera yang melebar tetap muat di bawah
+                                kalimat status dan chip, tanpa harus menggulir. */}
                             <div
-                                className="permukaan-gelap bg-slate-950 relative flex items-center justify-center text-slate-300 max-h-[75vh] mx-auto"
+                                className="permukaan-gelap bg-slate-950 relative flex items-center justify-center text-slate-300 max-h-[min(75vh,calc(100vh-17rem))] mx-auto"
                                 style={{ aspectRatio: (aktif && rasio[cam.camera_id]) || 16 / 9 }}
                             >
                                 {dijeda ? (

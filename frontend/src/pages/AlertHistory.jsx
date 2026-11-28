@@ -46,22 +46,25 @@ const KARTU = 'flex flex-col text-left min-w-0 rounded-xl border border-slate-20
 /**
  * Satu kartu angka. Bila `onPilih` ada, kartunya sekaligus tombol filter. Angkanya netral:
  * merah disimpan untuk alarm yang belum direspons (prinsip 3). `peringatan` menambah ikon
- * untuk masalah teknis, misalnya pesan Telegram yang gagal terkirim.
+ * untuk masalah teknis, misalnya pesan Telegram yang gagal terkirim. Angka jauh lebih besar
+ * dari labelnya supaya dibaca lebih dulu, dan kartu `utama` (Perlu tindakan) paling besar
+ * dengan garis lebih tegas: penekanan lewat ukuran, bukan warna.
  */
-function Kartu({ judul, nilai, keterangan, onPilih, peringatan = false }) {
+function Kartu({ judul, nilai, keterangan, onPilih, peringatan = false, utama = false }) {
     const isi = (
         <>
-            <span className="block text-xs text-slate-500">{judul}</span>
-            <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums leading-tight mt-0.5">
+            <span className="block text-xs font-medium text-slate-600 dark:text-slate-300">{judul}</span>
+            <span className={`flex items-center gap-1.5 font-bold tabular-nums mt-1 ${utama ? 'text-3xl lg:text-4xl leading-none' : 'text-2xl lg:text-3xl leading-tight'}`}>
                 {peringatan && <AlertCircle className="w-4 h-4 shrink-0 text-slate-600 dark:text-slate-300" role="img" aria-label="Perlu diperiksa" />}
                 {nilai}
             </span>
             <span className="block text-xs text-slate-500 mt-0.5">{keterangan}</span>
         </>
     );
+    const kelas = utama ? `${KARTU} border-slate-400! dark:border-slate-500!` : KARTU;
     return onPilih
-        ? <button type="button" onClick={onPilih} className={`${KARTU} hover:border-slate-400 dark:hover:border-slate-600`}>{isi}</button>
-        : <div className={KARTU}>{isi}</div>;
+        ? <button type="button" onClick={onPilih} className={`${kelas} hover:border-slate-400 dark:hover:border-slate-600`}>{isi}</button>
+        : <div className={kelas}>{isi}</div>;
 }
 
 /**
@@ -76,7 +79,7 @@ function KartuMetrik({ metrik, perluTindakan, labelRentang, keAntrean, kePalsu }
         <section aria-label={`Angka ${labelRentang}, tanpa latihan`} className="mb-3">
             <p className="text-xs text-slate-500 mb-1.5">Angka {labelRentang.toLowerCase()}, tanpa latihan.</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 lg:gap-3">
-                <Kartu judul="Perlu tindakan" nilai={angka(perluTindakan) ?? '–'}
+                <Kartu judul="Perlu tindakan" nilai={angka(perluTindakan) ?? '–'} utama
                     keterangan="belum ditangani atau dinilai" onPilih={keAntrean} />
                 <Kartu judul="Median waktu respons"
                     nilai={metrik.median_respons_detik != null ? durasiTeks(metrik.median_respons_detik) : '–'}

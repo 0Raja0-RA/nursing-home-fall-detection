@@ -220,6 +220,13 @@ berasal dari riset referensi UI/UX proyek ini (audit 41 temuan, rencana Tahap 1 
    garis netral di latar yang sedikit terangkat, bukan blok terbalik. Huruf tebal hanya untuk
    judul, angka kunci, dan alarm. Ubin alarm di Layar dinding tetap berisi penuh, karena
    dibaca dari seberang ruangan.
+   Karena warna dihemat, halaman yang tenang diberi titik fokus lewat ukuran, tebal, dan
+   letak (2026-11-28). Pemantauan dibuka dengan satu kalimat status, misalnya "Kamera
+   terpantau, tidak ada alarm", atau "2 alarm belum direspons" dengan titik merah. Fakta
+   yang tenang (kamera aktif, 0 alarm, suara aktif, Telegram aktif) cukup dibaca di kalimat
+   itu, jadi chip hanya tampil untuk yang perlu ditindak, dengan garis lebih tegas dan
+   tautan atur. Angka kartu Riwayat jauh lebih besar dari labelnya, dan "Perlu tindakan"
+   paling besar. Di Pengaturan, tombol simpan hanya tampil saat ada perubahan.
 4. **Penanganan dua langkah, terlihat semua orang.** "Saya ke sana" mencatat nama,
    menghentikan bunyi di semua dashboard, dan menyunting pesan Telegram. "Tandai
    Ditangani" dilakukan setelah penghuni ditolong. Catatan bisa menyusul dari HP: membalas
@@ -249,7 +256,9 @@ berasal dari riset referensi UI/UX proyek ini (audit 41 temuan, rencana Tahap 1 
    dari kanan (di HP, layar penuh), atau dialog di tengah. Formulir yang sudah berada di
    dalam laci tetap terbuka di lacinya. Pesan sementara tampil sebagai toast di kanan bawah;
    galat yang perlu ditindaklanjuti menunggu ditutup. Yang boleh menggeser hanya alarm:
-   kamera yang alarm naik dan melebar, dan banner alarm mendorong isi ke bawah. Riwayat
+   kamera yang alarm naik dan melebar, dan banner alarm mendorong isi ke bawah. Bila hanya
+   ada satu kamera, kamera itu selebar halaman sejak awal, dan tinggi videonya dibatasi
+   supaya muat di layar selama tidak ada banner alarm. Riwayat
    Insiden mulai lebar 1024 px dan Pengaturan mulai 1280 px setinggi layar tanpa gulir
    halaman. Di bawah 1280 px ketiga kolom Pengaturan terlalu sempit, jadi kartunya disusun
    menurun. Acuan ujinya area 1536 × 730 dan 1536 × 834 px. Penjelasan panjang di Pengaturan

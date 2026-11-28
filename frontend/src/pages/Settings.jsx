@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, BellOff, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, Check, Volume2, VolumeX } from 'lucide-react';
 import { api, bacaGalat, PESAN_TERPUTUS, pesanGalat } from '../api';
 import { API_BASE } from '../config';
 import { useToast } from '../context/toast';
@@ -417,15 +417,25 @@ export default function Settings() {
                             </div>
 
                             {/* Di dasar kartu. Bila kolomnya harus menggulir (layar pendek), tombol
-                                menempel di dasar kolom dengan latar kartu di belakangnya. */}
+                                menempel di dasar kolom dengan latar kartu di belakangnya. Tombol hanya
+                                tampil saat ada perubahan; selebihnya cukup teks status kecil, supaya
+                                status tidak tampak seperti aksi utama. */}
                             <div className="mt-auto xl:sticky xl:bottom-0 xl:pt-2 bg-white dark:bg-slate-900">
-                                <button
-                                    type="submit"
-                                    disabled={sibuk || !siap || !berubah}
-                                    className="w-full min-h-11 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 text-white font-medium rounded-lg transition-colors"
-                                >
-                                    {!siap ? 'Pengaturan belum termuat' : sibuk ? 'Menyimpan…' : berubah ? 'Simpan pengaturan deteksi' : 'Pengaturan deteksi tersimpan'}
-                                </button>
+                                {siap && (berubah || sibuk) ? (
+                                    <button
+                                        type="submit"
+                                        disabled={sibuk}
+                                        className="w-full min-h-11 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-medium rounded-lg transition-colors"
+                                    >
+                                        {sibuk ? 'Menyimpan…' : 'Simpan pengaturan deteksi'}
+                                    </button>
+                                ) : (
+                                    <p role="status" className="min-h-11 flex items-center justify-end gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                        {siap
+                                            ? <><Check className="w-4 h-4 shrink-0" aria-hidden="true" /> Pengaturan deteksi tersimpan</>
+                                            : 'Pengaturan belum termuat'}
+                                    </p>
+                                )}
                             </div>
                         </form>
                     </Bagian>
