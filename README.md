@@ -60,7 +60,7 @@ diuji pada clone baru.
 | Python | **3.12** | `py -0p` — harus ada baris `-3.12` |
 | Node.js | 18+ | `node --version` |
 | Git | — | `git --version` |
-| File model `best.pt` | EXP-006 | **tidak ada di repo** — lihat [langkah 3](#3-taruh-file-model) |
+| File model | — | tidak ikut repo, tapi mode bawaan mengunduhnya sendiri — lihat [langkah 3](#3-siapkan-file-model) |
 
 > Harus **3.12**. `ultralytics` belum punya wheel untuk 3.13+, pemasangannya akan gagal.
 
@@ -69,7 +69,6 @@ diuji pada clone baru.
 ```powershell
 git clone https://github.com/0Raja0-RA/nursing-home-fall-detection.git
 cd nursing-home-fall-detection
-git switch integration
 ```
 
 ### 2. Pasang dependensi Python
@@ -92,16 +91,31 @@ Pastikan berhasil — tahap ini belum butuh model, kamera, maupun internet:
 .venv\Scripts\python.exe -m pytest backend\tests -q
 ```
 
-### 3. Taruh file model
+### 3. Siapkan file model
 
-`git clone` **tidak** memberimu file modelnya — bobot `.pt` dikecualikan lewat
-`.gitignore`. Minta `best.pt` hasil **EXP-006** ke anggota ML, lalu taruh di:
+`git clone` **tidak** memberimu file model, karena bobot `.pt` dikecualikan lewat
+`.gitignore`. Mode bawaannya tidak butuh berkas dari tim: **Kerangka tubuh** (mode `pose`)
+memakai `yolo11m-pose.pt`, model rilis standar Ultralytics (bukan hasil training kita) dan
+model yang berjalan saat pameran. Bila berkasnya belum ada, backend mengunduhnya sendiri
+(sekitar 40 MB) saat pertama menyala, dan itu butuh internet. Supaya demo tidak bergantung
+pada internet, unduh sekali sekarang ke folder yang dibaca backend:
+
+```powershell
+.venv\Scripts\python.exe -c "from ultralytics import YOLO; YOLO('ml/models/fall_detection/weights/yolo11m-pose.pt')"
+```
+
+#### Model kedua (opsional): Kotak tubuh
+
+Halaman **Pengaturan** punya pilihan model, ditampilkan sebagai dua kartu: **Kerangka tubuh**
+(mode `pose`) dan **Kotak tubuh** (mode `bbox`), masing-masing dengan akibatnya. Mode `bbox`
+memakai `best.pt` hasil **EXP-006**. Minta berkasnya ke anggota ML, lalu taruh di:
 
 ```
 ml\models\fall_detection\weights\best.pt
 ```
 
-Tanpa file itu backend tetap menyala tapi tidak mendeteksi apa pun.
+Tanpa berkas itu, mode `bbox` memakai bobot COCO `yolo11n.pt` sebagai pengganti, yang tidak
+membaca postur. Mode bawaan tidak terpengaruh.
 
 Periksa file yang kamu terima — bobot COCO bawaan YOLO (`yolo11n.pt`) berukuran mirip dan
 mudah tertukar, dan kalau tertukar kelasnya kacau tanpa pesan error:
@@ -114,21 +128,6 @@ mudah tertukar, dan kalau tertukar kelasnya kacau tanpa pesan error:
 |---|---|
 | `{0: 'normal', 1: 'transitional', 2: 'lying_on_ground'}` | Benar |
 | 80 kelas berisi `person`, `car`, dst. | **Salah** — itu bobot COCO, minta ulang |
-
-#### Model kedua (opsional): Pose Estimation
-
-Halaman **Pengaturan** punya pilihan model, ditampilkan sebagai dua kartu: **Kerangka tubuh**
-(mode `pose`) dan **Kotak tubuh** (mode `bbox`), masing-masing dengan akibatnya. Selain `best.pt` di atas, ada mode
-**Pose Estimation** yang memakai `yolo11m-pose.pt` — model rilis standar
-Ultralytics, bukan hasil training kita, dan model yang berjalan saat pameran. Taruh di
-folder yang sama:
-
-```
-ml\models\fall_detection\weights\yolo11m-pose.pt
-```
-
-Kalau berkasnya tidak ada, Ultralytics mengunduhnya otomatis (sekitar 40 MB) saat mode itu
-pertama dipilih — tapi itu butuh internet, jadi sebaiknya disiapkan sebelum demo.
 
 Nilai bawaannya mengikuti pameran: kamera diproses paling banyak 10 frame per detik
 (`CAMERA_FPS`), dan pesan alarm ke Telegram ditunda 10 detik (`TELEGRAM_TUNDA_DETIK`)
@@ -150,7 +149,21 @@ bertahan setelah backend di-restart.
 > dunia nyata. Pembanding yang sah adalah pengujian langsung dengan kamera HP —
 > dan itulah gunanya pilihan model ini ada di dashboard.
 
-### 4. Jalankan
+### 4. Buat akun dashboard
+
+Dashboard wajib login, dan akunnya tidak ditulis di kode. Salin contoh pengaturannya:
+
+```powershell
+copy backend\.env.example backend\.env
+```
+
+Buka `backend\.env`, lalu isi `DEMO_USERNAME` (mis. sebuah email) dan `DEMO_PASSWORD`.
+Setiap kali menyala, backend membuat satu akun demo untuk tim dari keduanya; tanpa itu tidak ada yang bisa masuk. Akun dan sandinya tidak ditulis di kode, karena
+dashboard pameran bisa dibuka dari internet lewat tunnel. Semua API, video kamera, dan
+WebSocket wajib login. Pengunjung pameran masuk lewat QR di stand (lihat
+[Pameran](#pameran-dashboard-dari-hp-pengunjung)); mereka hanya bisa melihat.
+
+### 5. Jalankan
 
 ```powershell
 .\run-backend.bat
@@ -169,14 +182,7 @@ Di terminal lain:
 
 Saat pertama dijalankan, satu kamera dibuat otomatis dari `CAMERA_SOURCE` di
 `run-backend.bat` (bawaannya `0`, webcam laptop). Selanjutnya kamera diatur dari
-dashboard — lihat [Mengelola Kamera](#mengelola-kamera).
-
-**Akun.** Salin `backend\.env.example` menjadi `backend\.env`, lalu isi `DEMO_USERNAME`
-(mis. sebuah email) dan `DEMO_PASSWORD`. Setiap kali menyala, backend membuat satu akun demo
-untuk tim dari keduanya; tanpa itu tidak ada yang bisa masuk. Akun dan sandinya tidak ditulis di
-kode, karena dashboard pameran bisa dibuka dari internet lewat tunnel. Semua API, video kamera,
-dan WebSocket wajib login. Pengunjung pameran masuk lewat QR di stand (lihat
-[Pameran](#pameran-dashboard-dari-hp-pengunjung)); mereka hanya bisa melihat.
+dashboard — lihat [Mengelola Kamera](#mengelola-kamera). Masuk dengan akun dari langkah 4.
 
 > Buka dashboard dan backend lewat **nama host yang sama**. Sesi disimpan di cookie,
 > dan cookie `localhost` tidak terkirim ke `127.0.0.1`. Dashboard di
@@ -184,15 +190,11 @@ dan WebSocket wajib login. Pengunjung pameran masuk lewat QR di stand (lihat
 > di jaringan yang sama, `http://IP-LAPTOP:5173` memanggil `http://IP-LAPTOP:8000`
 > (backend harus dijalankan dengan `HOST=0.0.0.0`).
 
-### 5. (Opsional) Notifikasi Telegram
+### 6. (Opsional) Notifikasi Telegram
 
 Tanpa langkah ini sistem tetap berjalan penuh; hanya notifikasi ke HP yang tidak dikirim.
 
-```powershell
-copy backend\.env.example backend\.env
-```
-
-Isi `TELEGRAM_BOT_TOKEN` dengan token dari [@BotFather](https://t.me/BotFather), lalu
+Di `backend\.env` yang sama dari langkah 4, isi `TELEGRAM_BOT_TOKEN` dengan token dari [@BotFather](https://t.me/BotFather), lalu
 ambil `chat_id` tujuannya:
 
 ```powershell
@@ -232,7 +234,7 @@ menyala; backend kedua menerima `409` dari Telegram, sehingga tombol di pesan da
 backend tidak bekerja. Memakai `TELEGRAM_CHAT_ID` tim juga berarti foto kejadian dari laptop
 itu masuk ke grup tim. Tanpa Telegram, alarm tetap tampil dan berbunyi di dashboard.
 
-### 6. (Opsional) Training ulang model
+### 7. (Opsional) Training ulang model
 
 ```powershell
 .venv\Scripts\python.exe ml\training\train.py --config ml\training\config.yaml
@@ -424,7 +426,7 @@ menulis namanya sendiri, jadi di laptop terlihat jelas mana HP Anda dan mana HP 
    kecilnya. Tekan **Pakai sebagai kamera** pada HP Anda. Kameranya langsung masuk Daftar
    Kamera dengan video utuh (ubah lewat **Atur**), lalu alarm, riwayat, dan Telegram
    berjalan seperti kamera lain.
-5. Bila `TELEGRAM_LINK_GRUP` diisi (lihat [langkah Telegram](#5-opsional-notifikasi-telegram)),
+5. Bila `TELEGRAM_LINK_GRUP` diisi (lihat [langkah Telegram](#6-opsional-notifikasi-telegram)),
    dialog yang sama menampilkan QR grup Telegram di **Terima alarm di Telegram**. Pindai dengan
    HP yang ingin menerima alarm. QR ini tidak berganti.
 

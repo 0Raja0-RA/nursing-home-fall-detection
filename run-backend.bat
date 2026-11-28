@@ -29,7 +29,8 @@ REM Rotasi bawaan untuk kamera pertama itu (0, 90, 180, 270 searah jarum jam).
 REM Rotasi tiap kamera bisa diubah per baris di halaman Daftar Kamera.
 set "CAMERA_ROTATE=0"
 
-REM Model hasil training tim (EXP-006 / exp006_hybrid_adamw).
+REM Model hasil training tim (EXP-006 / exp006_hybrid_adamw), hanya untuk mode
+REM "Kotak tubuh" (bbox). Mode bawaan "Kerangka tubuh" (pose) tidak memakainya.
 REM File .pt tidak ikut di repo (lihat .gitignore), jadi minta ke anggota ML
 REM lalu taruh di lokasi di bawah ini. Pastikan kelasnya ada 3
 REM (normal, transitional, lying_on_ground) -- bukan 80 kelas COCO.
@@ -82,21 +83,34 @@ if not exist "%PY%" (
     exit /b 1
 )
 
-if not exist "%MODEL_PATH%" (
-    echo [GAGAL] File model tidak ditemukan:
-    echo         %MODEL_PATH%
-    echo.
-    echo File bobot .pt sengaja tidak disimpan di repo. Minta file best.pt
-    echo hasil EXP-006 ke anggota ML, lalu taruh di path di atas.
-    echo Atau ubah nilai MODEL_PATH di bagian PENGATURAN pada file ini.
-    echo.
-    pause
-    exit /b 1
+set "POSE_PT=%~dp0ml\models\fall_detection\weights\yolo11m-pose.pt"
+if exist "%POSE_PT%" (
+    echo Model pose      : %POSE_PT%
+) else (
+    echo Model pose      : belum ada, diunduh otomatis saat menyala ^(butuh internet^)
 )
-
-echo Model           : %MODEL_PATH%
+if exist "%MODEL_PATH%" (
+    echo Model bbox      : %MODEL_PATH%
+) else (
+    echo Model bbox      : best.pt belum ada. Mode bawaan ^(pose^) tidak memakainya;
+    echo                   mode "Kotak tubuh" baru bekerja setelah berkasnya ditaruh.
+)
 echo Ambang keyakinan: %CONFIDENCE_THRESHOLD%
 echo.
+
+REM Akun dashboard: tanpa DEMO_USERNAME dan DEMO_PASSWORD tidak ada yang bisa masuk.
+REM Yang dicek hanya ada-tidaknya nilai, isinya tidak ditampilkan.
+set "AKUN_ADA=1"
+findstr /r /c:"^DEMO_USERNAME=..*" "%~dp0backend\.env" >nul 2>nul || set "AKUN_ADA="
+findstr /r /c:"^DEMO_PASSWORD=..*" "%~dp0backend\.env" >nul 2>nul || set "AKUN_ADA="
+if defined DEMO_USERNAME if defined DEMO_PASSWORD set "AKUN_ADA=1"
+if not defined AKUN_ADA (
+    echo [PERHATIAN] Akun dashboard belum diatur. Tanpa akun tidak ada yang bisa masuk.
+    echo             Salin backend\.env.example menjadi backend\.env, lalu isi
+    echo             DEMO_USERNAME dan DEMO_PASSWORD. Lihat README langkah 4.
+    echo.
+    pause
+)
 
 set "OPENCV_FFMPEG_CAPTURE_OPTIONS=timeout;5000000"
 
@@ -120,13 +134,11 @@ if exist "%~dp0backend\fall_detection.db" (
 )
 
 echo ============================================================
-echo  Setelah server menyala, buka alamat ini di browser:
+echo  Setelah server menyala, jalankan run-frontend.bat di terminal lain,
+echo  lalu buka dashboard di browser dan masuk dengan akun dari backend\.env:
 echo.
-echo    Video + bounding box :
-echo    http://%HOST%:%PORT%/api/cameras/cam-01/stream
-echo.
-echo    Dokumentasi API      :
-echo    http://%HOST%:%PORT%/docs
+echo    Dashboard            : http://localhost:5173
+echo    Dokumentasi API      : http://localhost:%PORT%/docs
 echo.
 echo  Tekan Ctrl+C untuk menghentikan server.
 echo ============================================================
