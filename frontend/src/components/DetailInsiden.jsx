@@ -10,7 +10,6 @@ import FormPenutupan, { PilihanRadio } from './FormPenutupan';
 import { StatusTelegram } from './StatusInsiden';
 import { usePengunjung } from '../context/auth';
 
-const MODEL = { pose: 'Kerangka tubuh (YOLO11-Pose)', bbox: 'Kotak tubuh (model custom)' };
 const TOMBOL = 'min-h-11 px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2';
 
 /** Ubah putusan alarm yang sudah ditangani. Alasan wajib bila alarm palsu. */
@@ -283,7 +282,7 @@ export default function DetailInsiden({ alert, onTutup, onBerubah }) {
                     <dt className="text-slate-500">Menunggu sebelum alarm</dt>
                     <dd className="tabular-nums">{alert.threshold_sec != null ? `${alert.threshold_sec} detik` : 'tidak tercatat'}</dd>
                     <dt className="text-slate-500">Model</dt>
-                    <dd>{MODEL[alert.detection_mode] || alert.detection_mode || 'tidak tercatat'}</dd>
+                    <dd>{alert.detection_mode_label || alert.detection_mode || 'tidak tercatat'}</dd>
                     <dt className="text-slate-500">Telegram</dt>
                     <dd className="flex flex-wrap items-center gap-2">
                         <StatusTelegram alert={alert} />

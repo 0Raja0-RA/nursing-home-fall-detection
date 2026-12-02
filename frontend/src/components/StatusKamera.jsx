@@ -1,4 +1,4 @@
-import { Circle, Clock, Diamond, EyeOff, FlaskConical, TriangleAlert, VideoOff } from 'lucide-react';
+import { Ban, Circle, Clock, Diamond, EyeOff, FlaskConical, TriangleAlert, VideoOff } from 'lucide-react';
 
 // Tiap status punya bentuk, warna, dan kata, supaya tidak hanya mengandalkan warna.
 // Merah untuk alarm, amber untuk hitungan, biru untuk latihan, abu-abu untuk yang tenang
@@ -13,6 +13,9 @@ const GAYA = {
     // supaya jeda yang tenang tidak tertukar dengan latihan yang sedang berjalan.
     perawatan: { ikon: Clock, kelas: 'font-medium border border-blue-500 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
     terputus: { ikon: VideoOff, kelas: 'font-medium border border-dashed border-slate-400 text-slate-600 dark:border-slate-500 dark:text-slate-300' },
+    // Deteksi berhenti karena model tidak bisa dipakai: masalah teknis, jadi abu-abu bergaris
+    // seperti Terputus, dibedakan oleh ikon dan katanya.
+    berhenti: { ikon: Ban, kelas: 'font-medium border border-dashed border-slate-400 text-slate-600 dark:border-slate-500 dark:text-slate-300' },
 };
 
 /** Lencana status satu kamera. `status` berasal dari bacaStatus() di statusKamera.js. */

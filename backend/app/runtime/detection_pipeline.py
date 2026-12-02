@@ -16,7 +16,7 @@ from app.core.logging import get_logger
 from app.models.schemas import DetectionResult, Observation, CameraStatus, WSMessage
 from app.services.camera_service import CameraService
 from app.runtime.registry import registry
-from app.services.inference_service import run_inference
+from app.services.inference_service import ModelTidakSiap, run_inference
 from app.services import klip, mode_perawatan
 from app.services.episode import pencatat as pencatat_episode
 from app.services.overlay import anotasi, dasar_privasi, ke_jpeg
@@ -188,6 +188,7 @@ async def camera_pipeline(camera: CameraService, fsm: FallStateMachine):
     terakhir_log = 0.0
     jejak: Optional[JejakPemicu] = None
     nomor_terakhir: Optional[int] = None
+    galat_terakhir: Optional[str] = None
 
     while camera.is_active:
         loop_start = time.time()
@@ -260,40 +261,51 @@ async def camera_pipeline(camera: CameraService, fsm: FallStateMachine):
 
         # Inference (dieksekusi di thread pool agar tidak memblokir event loop async)
         awal_inferensi = time.perf_counter()
-        results = await asyncio.to_thread(run_inference, frame)
+        try:
+            results = await asyncio.to_thread(run_inference, frame)
+            galat = None
+        except ModelTidakSiap as e:
+            # Model terpilih tidak bisa dipakai: video tetap tampil, tetapi deteksi (termasuk
+            # simulasi) berhenti, tanpa model pengganti. Alasannya tampil di lencana kamera.
+            results, galat = [], str(e)
+            if galat != galat_terakhir:
+                log.warning(f"[{camera.camera_id}] Deteksi berhenti: {e.rinci}")
+        galat_terakhir = galat
         _catat_diagnostik(camera.camera_id, time.perf_counter() - awal_inferensi, loop_start)
-        
-        # Terjemahkan semua deteksi ke satu Observation untuk FSM
-        sekarang = time.monotonic()
-        observation, result = pilih_observasi(results, settings, jejak, sekarang)
 
-        # Simulasi jatuh: timpa observasi, jangan timpa apa pun yang lain.
-        #
-        # Hanya baris inilah yang berpura-pura. State machine di bawah tetap
-        # menghitung durasi, menerapkan debounce, menghormati cooldown, dan
-        # memicu alert lewat jalur yang sama persis dengan deteksi sungguhan.
-        if registry.sedang_disimulasikan(camera.camera_id):
-            observation = Observation.TRIGGER_POSTURE
+        if galat is None:
+            # Terjemahkan semua deteksi ke satu Observation untuk FSM
+            sekarang = time.monotonic()
+            observation, result = pilih_observasi(results, settings, jejak, sekarang)
 
-                
-        # Update FSM dengan observasi terbaru
-        new_state = fsm.update(observation)
-        # Catat lama tiap episode berbaring, untuk pratinjau ambang di Pengaturan.
-        pencatat_episode.amati(camera.camera_id, new_state, fsm.fall_duration,
-                               registry.sedang_disimulasikan(camera.camera_id))
+            # Simulasi jatuh: timpa observasi, jangan timpa apa pun yang lain.
+            #
+            # Hanya baris inilah yang berpura-pura. State machine di bawah tetap
+            # menghitung durasi, menerapkan debounce, menghormati cooldown, dan
+            # memicu alert lewat jalur yang sama persis dengan deteksi sungguhan.
+            if registry.sedang_disimulasikan(camera.camera_id):
+                observation = Observation.TRIGGER_POSTURE
 
-        jejak = perbarui_jejak(jejak, observation, result, fsm, settings, sekarang)
+            # Update FSM dengan observasi terbaru
+            new_state = fsm.update(observation)
+            # Catat lama tiap episode berbaring, untuk pratinjau ambang di Pengaturan.
+            pencatat_episode.amati(camera.camera_id, new_state, fsm.fall_duration,
+                                   registry.sedang_disimulasikan(camera.camera_id))
 
-        # Log diagnosa, sekali per detik: apa yang dilihat model, diterjemahkan
-        # jadi apa, dan seberapa jauh timernya. Untuk menjawab "kenapa alarm tidak
-        # berbunyi" tanpa menebak.
-        if time.time() - terakhir_log >= 1.0:
-            terakhir_log = time.time()
-            ringkas = ", ".join(f"{r.posture.value}:{r.confidence:.2f}" for r in results) or "tidak ada"
-            log.info(f"[{camera.camera_id}] lihat=[{ringkas}] -> {observation.value} | "
-                     f"state={new_state.value} timer={fsm.fall_duration:.1f}/"
-                     f"{fsm.fall_duration_threshold:.0f}s")
-        
+            jejak = perbarui_jejak(jejak, observation, result, fsm, settings, sekarang)
+
+            # Log diagnosa, sekali per detik: apa yang dilihat model, diterjemahkan
+            # jadi apa, dan seberapa jauh timernya. Untuk menjawab "kenapa alarm tidak
+            # berbunyi" tanpa menebak.
+            if time.time() - terakhir_log >= 1.0:
+                terakhir_log = time.time()
+                ringkas = ", ".join(f"{r.posture.value}:{r.confidence:.2f}" for r in results) or "tidak ada"
+                log.info(f"[{camera.camera_id}] lihat=[{ringkas}] -> {observation.value} | "
+                         f"state={new_state.value} timer={fsm.fall_duration:.1f}/"
+                         f"{fsm.fall_duration_threshold:.0f}s")
+        else:
+            result, new_state = None, fsm.state
+
         # Broadcast status terkini ke WebSocket
         status = CameraStatus(
             camera_id=camera.camera_id,
@@ -305,6 +317,7 @@ async def camera_pipeline(camera: CameraService, fsm: FallStateMachine):
             fps=camera.fps,
             last_frame_at=camera.waktu_frame_terakhir,
             simulated=registry.sedang_disimulasikan(camera.camera_id) or registry.sedang_diuji(camera.camera_id),
+            galat=galat,
         )
         # Simpan untuk dipakai endpoint stream (menggambar kotak) dan GET /api/cameras/.
         registry.latest_detection[camera.camera_id] = results

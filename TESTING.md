@@ -41,7 +41,7 @@ tidak terkirim ke `127.0.0.1`.
 |---|---|---|
 | Python | **3.12** | 3.13 dan 3.14 belum didukung `ultralytics`. Cek dengan `py -0p` |
 | Node.js | 18+ | diuji dengan v24 |
-| File model `best.pt` | — | minta ke anggota ML (model juara EXP-006) |
+| Bobot model `.pt` | — | `yolo11m-pose.pt` diunduh otomatis; bobot tim diminta ke anggota ML (lihat di bawah) |
 
 ### Buat virtual environment
 
@@ -55,29 +55,34 @@ py -3.12 -m venv .venv
 
 ### Siapkan file model
 
-File bobot `.pt` **tidak ikut di repo** (lihat `.gitignore`), jadi harus diminta ke anggota ML.
-Model yang dipakai adalah juara **EXP-006** (`exp006_hybrid_adamw`).
-
-Taruh file itu tepat di:
+File bobot `.pt` **tidak ikut di repo** (lihat `.gitignore`). Semuanya ditaruh di satu folder:
 
 ```
-ml/models/fall_detection/weights/best.pt
+ml/models/fall_detection/weights/
 ```
 
 Itu lokasi bawaan yang sudah dipakai `run-backend.bat` dan `backend/app/core/config.py`,
 jadi tidak perlu mengubah pengaturan apa pun.
 
-> **Pastikan dulu file model-nya benar** sebelum menjalankan backend. Bobot COCO bawaan YOLO
-> (`yolo11n.pt`) berukuran mirip dan mudah tertukar, tapi isinya 80 kelas (`person`, `car`, dan
-> seterusnya). Kalau yang tertukar itu dipakai, pemetaan kelas jadi kacau: `person` terbaca
-> `normal` dan `car` terbaca `lying_on_ground`.
+- `yolo11m-pose.pt` adalah model bawaan (**Kerangka tubuh · YOLO11m-pose**). Bila belum ada,
+  backend mengunduhnya sendiri saat pertama menyala.
+- `best.pt` (**Kotak tubuh · EXP-006**, `exp006_hybrid_adamw`) dan `yolo11n-pose-raja-exp0017.pt`
+  (**Kerangka tubuh · EXP-0017**) adalah bobot tim. Minta ke anggota ML, atau ambil dari folder
+  pengumpulan.
+
+Setiap `.pt` di folder itu muncul di **Pengaturan → Model deteksi**. Rinciannya ada di README,
+bagian Model.
+
+> **Bobot yang salah tidak bisa dipilih.** Bobot COCO bawaan YOLO (`yolo11n.pt`) berukuran mirip
+> dengan `best.pt` dan mudah tertukar, tetapi isinya 80 kelas (`person`, `car`, dan seterusnya).
+> Backend mengenali jenis setiap berkas dari isinya, jadi bobot seperti itu tampil di Pengaturan
+> beserta alasannya, tetapi tidak bisa dipilih. Untuk memeriksa sebuah berkas sendiri:
 >
 > ```powershell
 > .venv\Scripts\python.exe -c "from ultralytics import YOLO; print(YOLO('ml/models/fall_detection/weights/best.pt').names)"
 > ```
 >
-> Harus muncul tepat `{0: 'normal', 1: 'transitional', 2: 'lying_on_ground'}`.
-> Kalau yang muncul 80 kelas, file-nya salah.
+> Untuk Kotak tubuh, harus muncul tepat `{0: 'normal', 1: 'transitional', 2: 'lying_on_ground'}`.
 
 ---
 
@@ -190,13 +195,14 @@ Klik dua kali `run-backend.bat`, atau dari terminal:
 ```
 
 Script akan mengecek venv, file model, dan koneksi kamera sebelum menyalakan server.
-Tiga baris berikut menandakan semuanya siap:
+Baris berikut menandakan semuanya siap. Model dimuat di latar, jadi baris model boleh muncul
+sesudah `Application startup complete`, satu baris untuk setiap `.pt` di folder bobot:
 
 ```
 Kamera OK.
 📷 Camera cam-01 started (source=...)
-✅ Model loaded: ...\ml\models\fall_detection\weights\best.pt
 INFO:     Application startup complete.
+✅ Model yolo11m-pose.pt dimuat (Kerangka tubuh)
 ```
 
 Lalu jalankan `run-frontend.bat` di jendela terpisah.
@@ -359,8 +365,8 @@ terjadi, berurutan:
 
 1. Dashboard menyala **seketika** lewat WebSocket
 2. Beberapa detik kemudian, pesan **Kemungkinan jatuh** masuk ke grup Telegram dengan foto
-   yang diburamkan, nama ruang, lama terbaca berbaring, jam, dan tombol **Saya ke sana**
-   serta **Alarm palsu**
+   yang tertutup sampai diketuk (bawaannya; bisa diganti di **Pengaturan → Privasi**), nama
+   ruang, lama terbaca berbaring, jam, dan tombol **Saya ke sana** serta **Alarm palsu**
 3. Menekan **Saya ke sana** di Telegram mengubah banner di dashboard menjadi amber dengan
    nama Anda berakhiran "(Telegram)", dan pesan di grup ikut disunting
 4. Riwayat Insiden menunjukkan Telegram **Terkirim**
@@ -503,7 +509,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest tests\ -q
 ```
 
-Saat ini **333 test** dan semuanya harus lulus. Tidak ada yang menghubungi Telegram, kamera, atau internet sungguhan: semuanya memakai server tiruan dan database di memori.
+Saat ini **339 test** dan semuanya harus lulus. Tidak ada yang menghubungi Telegram, kamera, atau internet sungguhan: semuanya memakai server tiruan dan database di memori.
 
 ---
 

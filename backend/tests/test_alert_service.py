@@ -472,7 +472,7 @@ async def test_ambang_mode_dan_foto_ikut_tersimpan(lingkungan):
         foto = await s.get(AlertSnapshot, alert.id)
 
     assert alert.threshold_sec == pytest.approx(mod.get_settings().FALL_DURATION_THRESHOLD)
-    assert alert.detection_mode == inference_service.mode_aktif()
+    assert alert.detection_mode == inference_service.model_aktif()
     assert foto is not None and foto.jpeg == b"\xff\xd8potret-palsu\xff\xd9"
 
 
@@ -502,7 +502,7 @@ async def test_status_dan_id_pesan_telegram_dicatat(lingkungan):
     assert alert.telegram_status == "terkirim"
     assert alert.telegram_message_id == 501
     assert alert.telegram_foto is True
-    assert lingkungan["telegram"][0]["mode_foto"] == "buram", "foto bawaan bukan foto utuh"
+    assert lingkungan["telegram"][0]["mode_foto"] == "utuh", "foto bawaan: utuh, tertutup sampai diketuk"
 
 
 @pytest.mark.asyncio

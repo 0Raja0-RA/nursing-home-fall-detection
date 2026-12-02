@@ -29,11 +29,11 @@ REM Rotasi bawaan untuk kamera pertama itu (0, 90, 180, 270 searah jarum jam).
 REM Rotasi tiap kamera bisa diubah per baris di halaman Daftar Kamera.
 set "CAMERA_ROTATE=0"
 
-REM Model hasil training tim (EXP-006 / exp006_hybrid_adamw), hanya untuk mode
-REM "Kotak tubuh" (bbox). Mode bawaan "Kerangka tubuh" (pose) tidak memakainya.
-REM File .pt tidak ikut di repo (lihat .gitignore), jadi minta ke anggota ML
-REM lalu taruh di lokasi di bawah ini. Pastikan kelasnya ada 3
-REM (normal, transitional, lying_on_ground) -- bukan 80 kelas COCO.
+REM Model hasil training tim (EXP-006 / exp006_hybrid_adamw), tampil sebagai
+REM "Kotak tubuh - EXP-006" di Pengaturan, Model deteksi. Model bawaan
+REM (Kerangka tubuh - YOLO11m-pose) tidak memakainya. File .pt tidak ikut di repo
+REM (lihat .gitignore); setiap .pt di folder weights muncul di pilihan model, dan
+REM berkas yang jenisnya tidak didukung (mis. 80 kelas COCO) tidak bisa dipilih.
 set "MODEL_PATH=%~dp0ml\models\fall_detection\weights\best.pt"
 
 REM Ambang keyakinan POSTUR. Deteksi di bawah ini disembunyikan dari stream dan
@@ -90,10 +90,10 @@ if exist "%POSE_PT%" (
     echo Model pose      : belum ada, diunduh otomatis saat menyala ^(butuh internet^)
 )
 if exist "%MODEL_PATH%" (
-    echo Model bbox      : %MODEL_PATH%
+    echo Model EXP-006   : %MODEL_PATH%
 ) else (
-    echo Model bbox      : best.pt belum ada. Mode bawaan ^(pose^) tidak memakainya;
-    echo                   mode "Kotak tubuh" baru bekerja setelah berkasnya ditaruh.
+    echo Model EXP-006   : best.pt belum ada. Model bawaan tidak memakainya;
+    echo                   "Kotak tubuh - EXP-006" baru bisa dipilih setelah berkasnya ditaruh.
 )
 echo Ambang keyakinan: %CONFIDENCE_THRESHOLD%
 echo.

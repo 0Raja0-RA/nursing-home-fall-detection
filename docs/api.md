@@ -149,7 +149,8 @@ Contoh alert:
   "verdict_at": "2026-11-12T08:22:10",
   "caregiver_note": "Bayangan tirai terbaca sebagai orang.",
   "threshold_sec": 3.0,
-  "detection_mode": "pose",
+  "detection_mode": "yolo11m-pose.pt",
+  "detection_mode_label": "Kerangka tubuh · YOLO11m-pose",
   "notified": true,
   "telegram_status": "terkirim",
   "klip_status": "tersimpan",
@@ -168,7 +169,9 @@ atau kosong pada alert lama (lihat `notified`). `klip_status`: `merekam`, `tersi
 Telegram yang sudah terkirim karena belum ada yang merespons (paling banyak 3), dengan jam
 pengingat terakhir di `eskalasi_terakhir`. `terlewat`: jatuh yang tidak memicu alarm dan dicatat
 manual; `created_at`-nya perkiraan waktu kejadian, dan tidak ada foto, klip, atau pesan Telegram.
-Waktu disimpan UTC tanpa zona.
+`detection_mode`: nama berkas model saat kejadian (alert lama berisi `pose` atau `bbox`);
+`detection_mode_label`: nama tampilannya, ditulis server, juga untuk nilai lama dan berkas yang
+sudah tidak ada. Waktu disimpan UTC tanpa zona.
 
 ---
 
@@ -189,7 +192,7 @@ Waktu disimpan UTC tanpa zona.
 | POST | `/api/cameras/tes` | Tes alamat sebelum disimpan. Body `{"source", "rotate"}`. Selalu `200`: `{ok, pesan, lebar, tinggi, fps, detik_gambar_pertama, gambar}` dengan `gambar` pratinjau JPEG base64 (lebar paling besar 480 px). Alamat yang sudah dipakai kamera lain tidak dibuka |
 | GET | `/api/cameras/{id}/diagnostik` | Untuk halaman Uji Kamera, akun tim saja: `deteksi` (postur, keyakinan, kotak), `inferensi_ms`, `fps_tangkap`, `fps_analisis`, `uji_sampai` |
 | POST | `/api/cameras/{id}/uji` | Mode uji `{"menit": 1-30}` (bawaan 10): deteksi tetap sungguhan, tetapi alarm dari kamera ini dicatat sebagai latihan sampai habis. `DELETE` mengakhirinya |
-| POST | `/api/cameras/{id}/simulate-fall` | Mode latihan: paksa observasi pemicu beberapa detik. `409` selama Mode perawatan |
+| POST | `/api/cameras/{id}/simulate-fall` | Mode latihan: paksa observasi pemicu beberapa detik. `409` selama Mode perawatan, dan selama deteksi berhenti karena model terpilih tidak bisa dipakai |
 | POST | `/api/cameras/{id}/jeda` | Mode perawatan. Body `{"menit": 1-120}`: mulai jeda, atau perpanjang jeda yang berjalan (sisa paling lama 120 menit). `409` bila kamera mati |
 | DELETE | `/api/cameras/{id}/jeda` | Hentikan Mode perawatan lebih awal. Aman dipanggil bila tidak sedang dijeda |
 
@@ -231,9 +234,9 @@ Untuk halaman di HP, tanpa login. Setelah mendaftar, setiap permintaan membawa h
 
 | Method | Endpoint | Keterangan |
 |---|---|---|
-| GET | `/api/settings/` | Konfigurasi aktif, pilihan model (`available_modes`: `id`, `label`, `description` berisi akibatnya, `teknis`), pengaturan Telegram, daftar putusan dan alasan, serta masa simpan `foto_masa_simpan_hari` dan `klip_masa_simpan_hari` (hanya dibaca; diatur di `backend/.env`) |
+| GET | `/api/settings/` | Konfigurasi aktif (`detection_mode` berisi nama berkas model), pilihan model (`available_modes`, satu per berkas `.pt` di folder bobot: `id` nama berkas, `label`, `description` berisi akibatnya, `teknis`, `recommended`, `status` `siap`/`memuat`/`belum`/`galat`, dan `reason` bila belum siap), pengaturan Telegram, daftar putusan dan alasan, serta masa simpan `foto_masa_simpan_hari` dan `klip_masa_simpan_hari` (hanya dibaca; diatur di `backend/.env`) |
 | PUT | `/api/settings/threshold` | `{"fall_duration_threshold": 3}` (lebih dari 0, paling besar 60) |
-| PUT | `/api/settings/mode` | `{"detection_mode": "pose"}` atau `bbox`; mereset hitungan semua kamera |
+| PUT | `/api/settings/mode` | `{"detection_mode": "yolo11m-pose.pt"}`: nama berkas yang berstatus `siap`, atau nilai lama `pose`/`bbox`. `400` beserta alasannya bila model belum siap; mereset hitungan semua kamera |
 | PUT | `/api/settings/telegram` | `{"photo_mode", "send_drills", "camera_offline"}`, semuanya opsional |
 | GET | `/api/settings/pratinjau-ambang` | `?ambang=5&hari=30`: episode berbaring sungguhan dinilai ulang dengan ambang lain. `berbunyi`, `hilang` (alarm yang tidak lagi berbunyi, per putusan), `belum_tentu` (alarm yang ditutup sebelum ambang itu), `tambahan` (episode yang dulu tidak berbunyi, belum pernah dinilai) |
 | PUT | `/api/settings/shift` | `{"pola_shift": "3"}` (shift 07, 14, 21) atau `"2"` (07, 19), jam setempat komputer backend |
@@ -241,7 +244,7 @@ Untuk halaman di HP, tanpa login. Setelah mendaftar, setiap permintaan membawa h
 | GET | `/api/settings/riwayat` | `?limit=20` (1 sampai 200): perubahan pengaturan, terbaru dulu, berisi `waktu`, `oleh`, `kunci`, `label`, `nilai_lama`, `nilai_baru`. Hanya perubahan yang benar-benar mengganti nilai yang dicatat. Akun tim saja, pengunjung `403` |
 | POST | `/api/settings/test-telegram` | Kirim pesan uji ke grup |
 
-`photo_mode`: `buram` (bawaan), `utuh` (tertutup sampai diketuk), atau `tanpa`.
+`photo_mode`: `utuh` (bawaan, tertutup sampai diketuk), `buram`, atau `tanpa`.
 `send_drills` (bawaan `false`): latihan ikut dikirim ke Telegram. `camera_offline`
 (bawaan `true`): kabari grup saat kamera terputus lebih dari 30 detik dan saat pulih.
 Token bot dan ID grup hanya bisa diatur di `backend/.env`.
@@ -269,7 +272,7 @@ koneksi ditolak sebelum diterima.
 
 | Event | Isi `data` | Kapan |
 |---|---|---|
-| `status_update` | status satu kamera (`camera_id`, `is_active`, `current_posture`, `fall_state`, `fall_duration`, `confidence`, `fps`, `last_frame_at`, `simulated`, `dijeda_sampai`, `dijeda_oleh`) | setiap frame diproses; selama Mode perawatan tiap setengah detik |
+| `status_update` | status satu kamera (`camera_id`, `is_active`, `current_posture`, `fall_state`, `fall_duration`, `confidence`, `fps`, `last_frame_at`, `simulated`, `dijeda_sampai`, `dijeda_oleh`, dan `galat`: alasan singkat bila deteksi berhenti, misalnya `Model tidak ditemukan`, kosong bila berjalan) | setiap frame diproses; selama Mode perawatan tiap setengah detik |
 | `alert` | alert baru, bentuk sama dengan `GET /api/alerts/{id}` | jatuh terkonfirmasi atau latihan |
 | `alert_update` | alert lengkap | ada yang menekan "Saya ke sana" atau mengubah putusan, dari dashboard atau Telegram |
 | `alert_ack` | alert lengkap | alert ditandai ditangani; banner hilang di semua dashboard |

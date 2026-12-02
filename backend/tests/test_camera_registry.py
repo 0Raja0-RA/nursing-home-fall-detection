@@ -217,6 +217,19 @@ async def test_kamera_bawaan_saat_restart_tidak_memakai_nomor_lama(pabrik_sesi):
 
 
 @pytest.mark.asyncio
+async def test_camera_source_kosong_mulai_tanpa_kamera(pabrik_sesi, monkeypatch):
+    """Server tanpa webcam: tidak ada kamera bawaan yang tidak pernah mengirim gambar."""
+    from app.core.config import get_settings
+    from app.runtime import camera_manager
+
+    monkeypatch.setattr(get_settings(), "CAMERA_SOURCE", "")
+    await camera_manager.muat_dari_db()
+
+    async with pabrik_sesi() as s:
+        assert list(await CameraRepository(s).list_cameras()) == []
+
+
+@pytest.mark.asyncio
 async def test_sumber_ganda_terdeteksi(sesi: AsyncSession):
     repo = CameraRepository(sesi)
     await repo.create_camera(CameraCreate(name="A", source="http://10.0.0.5:8080/video"))
@@ -258,6 +271,9 @@ def test_model_hanya_dimuat_sekali_walau_banyak_thread(monkeypatch, tmp_path: Pa
     kunci = threading.Lock()
 
     class YOLOPalsu:
+        task = "detect"
+        names = {0: "normal", 1: "transitional", 2: "lying_on_ground"}
+
         def __init__(self, path):
             nonlocal jumlah_muat
             with kunci:
@@ -274,8 +290,9 @@ def test_model_hanya_dimuat_sekali_walau_banyak_thread(monkeypatch, tmp_path: Pa
     monkeypatch.setattr(
         inference_service, "get_settings",
         lambda: types.SimpleNamespace(
+            MODEL_DIR=str(tmp_path),
             MODEL_PATH=str(berkas_model),
-            POSE_MODEL_PATH=str(berkas_model),
+            POSE_MODEL_PATH=str(tmp_path / "yolo11m-pose.pt"),
             DETECTION_MODE="bbox",
         ),
     )
@@ -284,7 +301,7 @@ def test_model_hanya_dimuat_sekali_walau_banyak_thread(monkeypatch, tmp_path: Pa
     try:
         hasil = []
         threads = [
-            threading.Thread(target=lambda: hasil.append(inference_service.load_model()))
+            threading.Thread(target=lambda: hasil.append(inference_service._muat("best.pt")))
             for _ in range(8)
         ]
         for t in threads:

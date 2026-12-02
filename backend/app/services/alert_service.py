@@ -84,7 +84,7 @@ class AlertService:
                 # Ambang dan mode saat ini ikut dicatat: tanpa keduanya, angka alarm
                 # palsu di riwayat tidak bisa ditafsirkan.
                 threshold_sec=fsm.fall_duration_threshold if fsm else self.settings.FALL_DURATION_THRESHOLD,
-                detection_mode=inference_service.mode_aktif(),
+                detection_mode=inference_service.model_aktif(),
                 telegram_status=status_tg,
                 klip_status="merekam" if klip.aktif() else None,
             )

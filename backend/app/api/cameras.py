@@ -56,7 +56,7 @@ from app.models.schemas import (
 )
 from app.runtime import camera_manager
 from app.runtime.registry import registry
-from app.services import mode_perawatan
+from app.services import inference_service, mode_perawatan
 from app.services.camera_service import samarkan_sumber, validasi_sumber
 
 log = get_logger("app.api.cameras")
@@ -318,6 +318,10 @@ async def simulasi_jatuh(camera_id: str):
     if mode_perawatan.aktif(camera_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="Kamera ini sedang dalam Mode perawatan. Lanjutkan pemantauan dulu.")
+    masalah = inference_service.masalah_aktif()
+    if masalah:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail=f"Deteksi sedang berhenti. {masalah} Pilih model lain di Pengaturan.")
 
     settings = get_settings()
     # Cukup lama untuk melewati ambang, plus margin supaya tidak terpotong oleh

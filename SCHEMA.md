@@ -145,10 +145,10 @@ Pengaturan dari dashboard yang harus bertahan setelah restart. Bentuknya pasanga
 
 | Kunci | Isi | Ditulis oleh |
 |---|---|---|
-| `detection_mode` | Model aktif (`bbox` atau `pose`) | `api/settings.py` |
+| `detection_mode` | Model aktif: nama berkas di folder bobot, misalnya `yolo11m-pose.pt`. Nilai lama `pose` dan `bbox` tetap terbaca dan menunjuk `yolo11m-pose.pt` dan `best.pt` | `api/settings.py` |
 | `fall_duration_threshold` | Ambang detik sebelum alarm | `api/settings.py` |
 | `camera_last_number` | Nomor kamera tertinggi yang pernah dipakai | `db/repository.py` |
-| `telegram_photo_mode` | Cara foto dikirim ke Telegram (`buram` bawaan, `utuh`, ...) | `db/repository.py` |
+| `telegram_photo_mode` | Cara foto dikirim ke Telegram: `utuh` (bawaan sejak 2026-12-02, tertutup sampai diketuk), `buram`, atau `tanpa`. Database yang sudah menyimpan nilai tetap memakainya | `db/repository.py` |
 | `telegram_send_drills` | `1` bila latihan ikut dikirim ke Telegram | `db/repository.py` |
 | `telegram_camera_offline` | `1` bila kamera terputus atau dijeda dikabarkan ke Telegram (bawaan `1`) | `db/repository.py` |
 | `pola_shift` | `3` (shift 07, 14, 21) atau `2` (07, 19), untuk ringkasan shift (bawaan `3`) | `api/settings.py` |
@@ -164,7 +164,7 @@ jatuh yang tidak memicu alarm dan dicatat manual (`terlewat`).
 - **Kejadian:** `camera_id`, `camera_name`, `message`, `severity`, `fall_duration`, `created_at`. Nilai `simulated` = latihan, bukan kejadian sungguhan.
 - **Penanganan:** `claimed_by`/`claimed_at` diisi saat ada yang menekan "Saya ke sana". `acknowledged`, `acknowledged_by`, dan `acknowledged_at` diisi saat alarm ditandai ditangani. `caregiver_note` berisi catatan perawat.
 - **Putusan:** `verdict` bernilai `jatuh`, `palsu`, atau `belum_yakin`, dan NULL berarti belum dinilai. Untuk alarm palsu, `verdict_reason` berisi kode alasannya. Putusan sengaja dipisah dari penanganan, karena alarm bisa sudah ditangani tetapi belum dinilai.
-- **Keadaan sistem saat kejadian:** `threshold_sec` dan `detection_mode`. Tanpa keduanya, angka alarm palsu tidak bisa ditafsirkan.
+- **Keadaan sistem saat kejadian:** `threshold_sec` dan `detection_mode` (nama berkas model; `pose` atau `bbox` pada alert lama). Tanpa keduanya, angka alarm palsu tidak bisa ditafsirkan. API menambahkan `detection_mode_label`, nama tampilannya, yang tidak disimpan.
 - **Telegram:** `telegram_status` bernilai `mengirim`, `terkirim`, `gagal`, `mati`, atau `dilewati`. `telegram_message_id` dipakai untuk menyunting pesan yang sama, dan `telegram_foto` menandai pesan berupa foto. Pada alert lama, `telegram_status` NULL dan yang berlaku adalah `notified`.
 - **Eskalasi:** `eskalasi_ke` menghitung pengingat Telegram yang sudah terkirim karena alarm belum direspons, dan `eskalasi_terakhir` jam pengingat terakhir. Pengingat dikirim setiap `eskalasi_menit` menit, paling banyak tiga kali, hanya untuk alarm yang pesan Telegram-nya terkirim (`services/eskalasi.py`).
 - **Jatuh terlewat:** `terlewat = true` berarti jatuh ini tidak memicu alarm dan dicatat manual dari Riwayat Insiden. `created_at` berisi perkiraan waktu kejadian, `verdict` langsung `jatuh`, dan pencatatnya mengisi `acknowledged_by` dan `verdict_by`. Baris ini tidak dihitung sebagai alarm, tetapi menjadi penyebut recall (jatuh terdeteksi dari semua jatuh yang diketahui) selama putusannya tetap `jatuh`; bila belakangan diubah, misalnya ternyata bukan jatuh, ia keluar dari hitungan.

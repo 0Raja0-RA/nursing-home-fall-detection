@@ -89,6 +89,7 @@ export default function LiveCamera() {
     const ambang = pengaturan?.fall_duration_threshold;
     const status = bacaStatus({
         aktif, state, adaOrang: Boolean(posture), durasi, ambang, latihan: Boolean(live?.simulated),
+        galat: live ? live.galat : kamera?.galat,
     });
 
     // Minta backend menganggap kamera ini melaporkan postur pemicu. State machine

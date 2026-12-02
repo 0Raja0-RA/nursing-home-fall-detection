@@ -18,10 +18,10 @@ Yang sengaja diperhatikan di sini:
   lokasi. Tanpa ini perawat saling menunggu, atau sama-sama berangkat.
 - **Kata yang jujur.** Model membaca postur berbaring, bukan kejadian jatuh, jadi
   pesannya "Kemungkinan jatuh" dan "terbaca berbaring N detik".
-- **Foto bawaan diburamkan.** Foto penghuni yang tergeletak adalah data kesehatan,
-  dan pesan grup mudah diteruskan. Pilihannya diatur dari halaman Pengaturan:
-  buram, utuh tetapi tertutup sampai diketuk, atau tanpa foto. Semua pesan memakai
-  protect_content supaya tidak bisa diteruskan atau disimpan.
+- **Foto bawaan utuh, tertutup sampai diketuk.** Foto penghuni yang tergeletak adalah
+  data kesehatan, dan pesan grup mudah diteruskan. Pilihannya diatur dari halaman
+  Pengaturan: utuh tetapi tertutup sampai diketuk, buram, atau tanpa foto. Semua pesan
+  memakai protect_content supaya tidak bisa diteruskan atau disimpan.
 - **Token tidak pernah masuk log.** URL Bot API memuat token, jadi pesan
   kesalahan dari httpx disensor dulu sebelum dicatat.
 """
@@ -311,7 +311,7 @@ async def _kirim_dengan_ulang(teks: str, foto: Optional[bytes] = None, tombol: O
     return HasilKirim(False)
 
 
-async def kirim_alert(alert: dict, foto: Optional[bytes] = None, mode_foto: str = "buram") -> HasilKirim:
+async def kirim_alert(alert: dict, foto: Optional[bytes] = None, mode_foto: str = "utuh") -> HasilKirim:
     """Kirim pesan alarm untuk satu alert, dengan tombol dan foto sesuai pengaturan."""
     gambar, spoiler = None, False
     if foto and mode_foto != "tanpa":

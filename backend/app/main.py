@@ -67,6 +67,11 @@ async def lifespan(app: FastAPI):
         from app.services import kamera_hp
         await kamera_hp.muat(session)
 
+    # Semua model di folder bobot dimuat di thread latar, model terpilih lebih dulu, supaya
+    # pilihan Model deteksi di Pengaturan bisa langsung dipakai.
+    from app.services.inference_service import mulai_muat_latar
+    mulai_muat_latar()
+
     # Import saat runtime untuk menghindari circular dependency
     from app.runtime import camera_manager, server_hp
 

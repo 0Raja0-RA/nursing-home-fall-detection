@@ -257,16 +257,16 @@ def _bagian_form(badan: bytes, nama: str) -> bytes:
 
 
 @pytest.mark.asyncio
-async def test_foto_bawaan_diburamkan_dan_dilindungi(telegram):
+async def test_foto_buram_dilindungi(telegram):
     srv = telegram()
     asli = _jpeg()
-    hasil = await ns.kirim_alert(_alert(), foto=asli)
+    hasil = await ns.kirim_alert(_alert(), foto=asli, mode_foto="buram")
 
     assert hasil.berhasil and hasil.message_id == 501 and hasil.dengan_foto
     req = srv.permintaan[0]
     assert req["path"].endswith("/sendPhoto")
     terkirim = _bagian_form(req["badan"], "photo")
-    assert terkirim != asli, "foto bawaan tidak boleh foto utuh"
+    assert terkirim != asli, "foto buram tidak boleh foto utuh"
     assert cv2.imdecode(np.frombuffer(terkirim, np.uint8), cv2.IMREAD_COLOR) is not None
     assert _bagian_form(req["badan"], "protect_content") == b"true"
     assert b"has_spoiler" not in req["badan"]
@@ -275,10 +275,10 @@ async def test_foto_bawaan_diburamkan_dan_dilindungi(telegram):
 
 
 @pytest.mark.asyncio
-async def test_foto_utuh_ditutup_spoiler(telegram):
+async def test_foto_bawaan_utuh_ditutup_spoiler(telegram):
     srv = telegram()
     asli = _jpeg()
-    await ns.kirim_alert(_alert(), foto=asli, mode_foto="utuh")
+    await ns.kirim_alert(_alert(), foto=asli)
 
     req = srv.permintaan[0]
     assert _bagian_form(req["badan"], "photo") == asli
@@ -303,7 +303,7 @@ async def test_mode_tanpa_foto_mengirim_teks(telegram):
 async def test_foto_yang_tidak_bisa_diburamkan_tidak_dikirim_utuh(telegram):
     """Lebih baik tanpa gambar daripada membocorkan foto utuh."""
     srv = telegram()
-    await ns.kirim_alert(_alert(), foto=b"\xff\xd8bukan-jpeg\xff\xd9")
+    await ns.kirim_alert(_alert(), foto=b"\xff\xd8bukan-jpeg\xff\xd9", mode_foto="buram")
     assert srv.permintaan[0]["path"].endswith("/sendMessage")
 
 

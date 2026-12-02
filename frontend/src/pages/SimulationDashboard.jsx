@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Clock, Eye, EyeOff, FlaskConical, Monitor, Send, Video, VideoOff, VolumeX } from 'lucide-react';
+import { Ban, Clock, Eye, EyeOff, FlaskConical, Monitor, Send, Video, VideoOff, VolumeX } from 'lucide-react';
 import { api, bacaGalat, PESAN_TERPUTUS } from '../api';
 import { API_BASE } from '../config';
 import { usePengunjung } from '../context/auth';
@@ -251,9 +251,13 @@ export default function SimulationDashboard() {
     // Kalimat status: titik pandang pertama halaman. Fakta yang tenang (kamera aktif, 0 alarm,
     // suara aktif) cukup dibaca di sini, jadi chipnya tidak ditampilkan lagi.
     const adaKalimat = statusDaftar === 'siap' && cameras.length > 0;
-    const kalimatKamera = jumlahAktif === cameras.length
-        ? (cameras.length === 1 ? 'Kamera terpantau' : `Semua ${cameras.length} kamera terpantau`)
-        : `${jumlahAktif} dari ${cameras.length} kamera terpantau`;
+    // Model tidak bisa dipakai: video tetap tampil, tetapi tidak ada kamera yang terpantau
+    // (prinsip 2). Satu model untuk semua kamera, jadi satu alasan cukup.
+    const galatDeteksi = cameras.map((c) => (cameraData?.[c.camera_id] ?? c).galat).find(Boolean);
+    const kalimatKamera = galatDeteksi ? `Deteksi berhenti: ${galatDeteksi}`
+        : jumlahAktif === cameras.length
+            ? (cameras.length === 1 ? 'Kamera terpantau' : `Semua ${cameras.length} kamera terpantau`)
+            : `${jumlahAktif} dari ${cameras.length} kamera terpantau`;
     const belumDirespons = alarmSungguhan.filter((a) => !a.claimed_by).length;
     let kalimatUtama = kalimatKamera;
     let kalimatSampingan = '';
@@ -263,7 +267,7 @@ export default function SimulationDashboard() {
     } else if (connected && alarmSungguhan.length) {
         kalimatUtama = `${alarmSungguhan.length} alarm sedang ditangani`;
         kalimatSampingan = kalimatKamera;
-    } else if (connected) {
+    } else if (connected && !galatDeteksi) {
         kalimatUtama = `${kalimatKamera}, ${alerts.length ? 'hanya alarm latihan' : 'tidak ada alarm'}`;
     }
     // Satu kamera mengisi lebar halaman, sama seperti kamera yang alarm (prinsip 9).
@@ -414,6 +418,17 @@ export default function SimulationDashboard() {
                         Tes suara
                     </button>
                 </span>}
+                {galatDeteksi && !pengunjung && (
+                    <span className={CHIP_TINDAK}>
+                        <Ban className="w-3.5 h-3.5" aria-hidden="true" /> Model deteksi tidak bisa dipakai
+                        <Link
+                            to="/dashboard/settings"
+                            className="ml-1 inline-flex items-center pointer-coarse:min-h-11 pointer-coarse:-my-3 font-semibold underline underline-offset-2"
+                        >
+                            Atur
+                        </Link>
+                    </span>
+                )}
                 {pengaturan && !pengunjung && !pengaturan.telegram_configured && (
                     <span className={CHIP_TINDAK}>
                         <Send className="w-3.5 h-3.5" aria-hidden="true" /> Telegram belum dikonfigurasi
@@ -482,6 +497,7 @@ export default function SimulationDashboard() {
                     const status = bacaStatus({
                         aktif, state, adaOrang: Boolean(posture), durasi,
                         ambang: pengaturan?.fall_duration_threshold, latihan, sisaJeda: sisa, tanpaKabar,
+                        galat: live ? live.galat : cam.galat,
                     });
 
                     const jatuh = state === 'confirmed_fall';

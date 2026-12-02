@@ -14,8 +14,8 @@ const DATA_DISIMPAN = [
     },
     {
         apa: 'Foto saat alarm',
-        isi: 'Satu foto per alarm, dalam tampilan privasi kamera yang sama dengan videonya, dihapus otomatis setelah 30 hari. Foto yang dikirim ke grup Telegram bawaannya diburamkan, dan pesannya tidak bisa diteruskan atau disimpan.',
-        siapa: 'siapa pun yang bisa melihat videonya di dasbor, dan anggota grup Telegram perawat, bawaannya dalam versi buram',
+        isi: 'Satu foto per alarm, dalam tampilan privasi kamera yang sama dengan videonya, dihapus otomatis setelah 30 hari. Foto yang dikirim ke grup Telegram bawaannya utuh tetapi tertutup sampai diketuk, bisa diganti buram atau tanpa foto di Pengaturan, dan pesannya tidak bisa diteruskan atau disimpan.',
+        siapa: 'siapa pun yang bisa melihat videonya di dasbor, dan anggota grup Telegram perawat',
     },
     {
         apa: 'Klip kejadian',

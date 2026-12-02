@@ -11,7 +11,7 @@ from typing import Literal, Optional
 
 import re
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
 
 # Pilihan rotasi yang didukung (derajat, searah jarum jam).
 ROTATE_CHOICES = (0, 90, 180, 270)
@@ -98,7 +98,7 @@ class AlertCreate(AlertBase):
     fall_duration: float = Field(..., description="Durasi falling dalam detik")
     simulated: bool = Field(False, description="Dipicu tombol simulasi, bukan deteksi sungguhan")
     threshold_sec: Optional[float] = Field(None, description="Ambang yang berlaku saat kejadian")
-    detection_mode: Optional[str] = Field(None, description="Mode detektor saat kejadian")
+    detection_mode: Optional[str] = Field(None, description="Model deteksi saat kejadian (nama berkas)")
     telegram_status: Optional[str] = None
     klip_status: Optional[str] = None
 
@@ -127,7 +127,8 @@ class AlertResponse(AlertBase):
     verdict_reason: Optional[str] = None
     verdict_by: Optional[str] = None
     verdict_at: Optional[datetime] = None
-    # Keadaan sistem saat kejadian. Kosong pada alert lama.
+    # Keadaan sistem saat kejadian. Kosong pada alert lama. detection_mode berisi nama
+    # berkas model, atau "pose"/"bbox" pada alert dari sebelum ada pemilih model.
     threshold_sec: Optional[float] = None
     detection_mode: Optional[str] = None
     # mengirim | terkirim | gagal | mati | dilewati. Kosong pada alert lama: pakai notified.
@@ -142,6 +143,13 @@ class AlertResponse(AlertBase):
     terlewat: bool = False
 
     model_config = {"from_attributes": True}
+
+    @computed_field
+    @property
+    def detection_mode_label(self) -> Optional[str]:
+        """Nama model untuk manusia, mis. "Kerangka tubuh · YOLO11m-pose"."""
+        from app.services.inference_service import label_model
+        return label_model(self.detection_mode)
 
 
 # Batas panjang catatan perawat. Cukup untuk beberapa kalimat tindakan, dan
@@ -234,6 +242,9 @@ class CameraStatus(BaseModel):
     # Mode perawatan: deteksi dan video dijeda sampai waktu ini (UTC). Kosong = tidak dijeda.
     dijeda_sampai: Optional[datetime] = None
     dijeda_oleh: Optional[str] = None
+    # Deteksi berhenti karena model terpilih tidak bisa dipakai, mis. "Model tidak
+    # ditemukan". Video tetap tampil. Kosong = deteksi berjalan.
+    galat: Optional[str] = None
 
 
 # ---- Camera Registry ---------------------------------------
@@ -557,17 +568,22 @@ class ThresholdUpdate(BaseModel):
 
 
 class ModeUpdate(BaseModel):
-    """Schema untuk mengganti mode detektor."""
-    detection_mode: str = Field(..., description="bbox | pose")
+    """Schema untuk mengganti model deteksi."""
+    detection_mode: str = Field(
+        ..., description='Nama berkas model di folder bobot, mis. "yolo11m-pose.pt". "pose" dan "bbox" lama tetap diterima.'
+    )
 
 
 class ModeInfo(BaseModel):
-    """Satu pilihan mode detektor, untuk kartu pilihan di Pengaturan."""
-    id: str
-    label: str
-    description: str          # akibatnya bagi perawat
-    teknis: str = ""          # nama model dan berkasnya
+    """Satu pilihan Model deteksi di Pengaturan: satu berkas .pt di folder bobot."""
+    id: str                   # nama berkas
+    label: str                # mis. "Kerangka tubuh · YOLO11m-pose"
+    description: str          # akibatnya bagi perawat; kosong bila tidak bisa dipakai
+    teknis: str = ""          # nama model dan berkasnya, untuk ikon ⓘ
     recommended: bool
+    # siap | memuat | belum | galat. Hanya yang siap bisa dipilih; alasannya di reason.
+    status: str = "siap"
+    reason: str = ""
 
 
 class Pilihan(BaseModel):
@@ -576,18 +592,19 @@ class Pilihan(BaseModel):
     label: str
 
 
-# Cara foto kejadian dikirim ke Telegram. Bawaannya buram: foto penghuni yang
-# tergeletak adalah data kesehatan, dan pesan grup mudah diteruskan.
+# Cara foto kejadian dikirim ke Telegram. Bawaannya utuh tetapi tertutup sampai diketuk
+# (diputuskan 2026-12-02). Foto penghuni yang tergeletak adalah data kesehatan, jadi
+# semua pesan dilindungi dari diteruskan, dan panti bisa memilih buram atau tanpa foto.
 MODE_FOTO_TELEGRAM = {
-    "buram": "Foto diburamkan (bawaan)",
-    "utuh": "Foto utuh, tertutup sampai diketuk",
+    "utuh": "Foto utuh, tertutup sampai diketuk (bawaan)",
+    "buram": "Foto diburamkan",
     "tanpa": "Tanpa foto, hanya teks",
 }
 
 
 class TelegramSettings(BaseModel):
     """Pengaturan Telegram yang bisa diubah dari dashboard. Token dan chat id tidak."""
-    photo_mode: str = Field("buram", description="buram | utuh | tanpa")
+    photo_mode: str = Field("utuh", description="utuh | buram | tanpa")
     # Latihan tidak dikirim secara bawaan, supaya grup perawat tidak terbiasa
     # mengabaikan pesan alarm.
     send_drills: bool = False

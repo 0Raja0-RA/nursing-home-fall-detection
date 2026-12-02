@@ -33,7 +33,7 @@ from app.core.logging import get_logger, utc_now_naive
 from app.models.schemas import DetectionResult, Observation
 from app.runtime.detection_pipeline import JejakPemicu, perbarui_jejak, pilih_observasi
 from app.services import notification_service as ns
-from app.services.inference_service import mode_aktif, run_inference
+from app.services.inference_service import ModelTidakSiap, model_aktif, run_inference
 from app.services.overlay import LABEL
 from app.services.state_machine import FallStateMachine
 
@@ -184,7 +184,12 @@ async def analisis(sesi: SesiKamera, jpeg: bytes) -> None:
         return
 
     awal = time.perf_counter()
-    hasil = await asyncio.to_thread(run_inference, gambar)
+    try:
+        hasil = await asyncio.to_thread(run_inference, gambar)
+    except ModelTidakSiap as e:
+        # Bentuk singkat, karena tampil di lencana status; rinciannya di Pengaturan.
+        await _kabari(sesi, {"event": "galat", "data": {"pesan": str(e)}})
+        return
     ms = round((time.perf_counter() - awal) * 1000)
 
     # Ambang bisa diubah dari Pengaturan kapan saja; ikuti nilai terbaru.
@@ -202,7 +207,7 @@ async def analisis(sesi: SesiKamera, jpeg: bytes) -> None:
         "fall_duration": round(sesi.fsm.fall_duration, 1),
         "ambang": s.FALL_DURATION_THRESHOLD,
         "ada_orang": bool(hasil),
-        "mode": mode_aktif(),
+        "mode": model_aktif(),
         "ms": ms,
     }})
 
@@ -221,7 +226,7 @@ async def _kirim_telegram(sesi: SesiKamera, jpeg: bytes, durasi: float) -> None:
         await _kabari(sesi, {"event": "telegram", "data": {"status": "ditahan"}})
         return
     sesi.terakhir_telegram = sekarang
-    # Foto diburamkan seperti foto alarm di grup. Kalau gagal diburamkan, kirim teks saja.
+    # Foto pengunjung selalu diburamkan. Kalau gagal diburamkan, kirim teks saja.
     foto = await asyncio.to_thread(ns.buramkan, jpeg)
     teks = (
         "🧪 <b>Uji kamera pengunjung FallDetect</b>\n"

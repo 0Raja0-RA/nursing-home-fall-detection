@@ -81,6 +81,7 @@ export default function LayarDinding() {
             adaOrang: Boolean(live ? live.current_posture : cam.current_posture),
             durasi: live?.fall_duration ?? cam.fall_duration ?? 0,
             latihan: alarm ? Boolean(alarm.simulated) : Boolean(live?.simulated), sisaJeda, tanpaKabar,
+            galat: live ? live.galat : cam.galat,
         });
         let warna = 'tenang';
         let kata = status.label;
@@ -89,7 +90,8 @@ export default function LayarDinding() {
             kata = alarm.claimed_by ? `${alarm.claimed_by} menuju` : 'Kemungkinan jatuh';
         } else if (alarm || status.kode === 'latihan' || status.kode === 'perawatan') {
             warna = 'biru';
-        } else if (!aktif) {
+        } else if (!aktif || status.kode === 'berhenti') {
+            // Deteksi berhenti sama butanya dengan kamera putus (prinsip 2).
             warna = 'terputus';
         }
         return { aktif, status, alarm, warna, kata, sisaJeda };

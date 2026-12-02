@@ -4,24 +4,28 @@ inference_service.py
 Menjalankan inference pada frame video untuk menentukan postur
 (normal / transitional / lying_on_ground).
 
-Ada dua mode yang bisa dipilih dari halaman Pengaturan:
+Model dipilih dari halaman Pengaturan. Setiap berkas .pt di folder bobot
+(MODEL_DIR) dimuat saat backend menyala, lalu jenisnya dikenali dari isinya:
 
-    bbox  — model custom kita (EXP-006, best.pt). Kelas postur dibaca
-            langsung dari keluaran model.
-    pose  — YOLO11-Pose. Model ini hanya mendeteksi 17 keypoint tubuh;
+    pose  — Kerangka tubuh. Model pose 17 keypoint COCO (mis. YOLO11m-pose);
             posturnya DIHITUNG dari sudut tulang belakang (EXP-009).
+    bbox  — Kotak tubuh. Model deteksi tiga kelas (mis. EXP-006, best.pt);
+            kelas postur dibaca langsung dari keluaran model, lewat nama kelasnya:
+            normal, transitional, lying_on_ground (UR Fall Detection Dataset).
 
-Keduanya mengembalikan DetectionResult yang sama, jadi state machine,
-timer, debounce, dan cooldown tidak perlu tahu mode mana yang sedang aktif.
+Berkas jenis lain tetap tercantum, tetapi tidak bisa dipilih. Keduanya
+mengembalikan DetectionResult yang sama, jadi state machine, timer, debounce,
+dan cooldown tidak perlu tahu model mana yang sedang aktif.
 
-Label mapping untuk mode bbox (UR Fall Detection Dataset):
-    0: normal          — orang tidak terbaring (berdiri/berjalan/duduk)
-    1: transitional    — pose sementara (sedang jatuh / transisi)
-    2: lying_on_ground — orang terbaring di lantai
+Tidak ada model pengganti diam-diam (keputusan 2026-12-02): kalau model terpilih
+tidak ada atau gagal dimuat, run_inference melempar ModelTidakSiap dan deteksi
+berhenti dengan galat yang terlihat. Satu-satunya yang diunduh otomatis adalah
+YOLO11m-pose (POSE_MODEL_PATH), rilis standar Ultralytics.
 """
 
 import math
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -34,49 +38,77 @@ from app.core.logging import get_logger
 log = get_logger("app.services.inference_service")
 
 
-# ---- Mode yang tersedia ------------------------------------
-# Dipakai juga oleh GET /api/settings/ untuk mengisi dropdown, supaya daftar
-# mode hanya ditulis di satu tempat.
-MODE_BBOX = "bbox"
-MODE_POSE = "pose"
+# ---- Jenis model -------------------------------------------
+# Dikenali dari isi berkas saat dimuat (lihat _kenali), bukan dari namanya.
+JENIS_POSE = "pose"
+JENIS_BBOX = "bbox"
 
-# Nama dan akibatnya ditulis untuk perawat, paling banyak dua kalimat pendek (sekitar 100
-# huruf); penjelasan lanjutnya di ikon ⓘ Deteksi di Pengaturan. Nama teknisnya di "teknis".
-# README (bagian Model kedua) menjelaskan alasannya lebih panjang.
-MODE_INFO = [
-    {
-        "id": MODE_POSE,
+# Nama jenis dan akibatnya ditulis untuk perawat, paling banyak dua kalimat pendek (sekitar
+# 100 huruf); penjelasan lanjutnya di ikon ⓘ Deteksi di Pengaturan, bersama "teknis".
+JENIS_INFO = {
+    JENIS_POSE: {
         "label": "Kerangka tubuh",
         "description": "Membaca sudut bahu ke pinggul, jadi kasur dan sofa tidak terbaca jatuh. "
                        "Bahu dan pinggul harus terlihat.",
-        "teknis": "YOLO11-Pose (Ultralytics), dengan ambang sudut dari eksperimen tim.",
-        "recommended": True,
+        "teknis": "model pose 17 titik sendi; postur dihitung dari sudut bahu ke pinggul "
+                  "dengan ambang dari eksperimen tim.",
     },
-    {
-        "id": MODE_BBOX,
+    JENIS_BBOX: {
         "label": "Kotak tubuh",
-        "description": "Model buatan tim dengan sedikit contoh orang berbaring. "
-                       "Alarm bisa terlambat atau tidak berbunyi.",
-        "teknis": "Model custom EXP-006 (best.pt), dilatih pada UR Fall Detection: 12 gambar berlabel "
-                  "lying_on_ground dari sekitar 1.500.",
-        "recommended": False,
+        "description": "Membaca postur langsung dari kotak orang, tanpa titik sendi.",
+        "teknis": "model deteksi tiga kelas: normal, transitional, lying_on_ground.",
     },
-]
-MODE_IDS = {m["id"] for m in MODE_INFO}
-
-
-# Label mapping mode bbox — harus sesuai dengan data.yaml di ml/
-_CLASS_MAP = {
-    0: PostureClass.NORMAL,
-    1: PostureClass.TRANSITIONAL,
-    2: PostureClass.LYING_ON_GROUND,
 }
 
-# Model disimpan per mode. Sekali dimuat ia tetap di cache, supaya bolak-balik
-# ganti mode saat demo tidak memuat ulang berkas .pt setiap kali. Yang belum
-# pernah dipilih tidak ikut memakan memori.
-_models: dict[str, object] = {}
-_mode: Optional[str] = None
+# Berkas yang dikenal tim mendapat nama pendek; berkas lain tampil dengan nama berkasnya.
+# Urutannya menjadi urutan di pilihan Pengaturan, sebelum berkas lain.
+_DIKENAL = {
+    "yolo11m-pose.pt": {
+        "jenis": JENIS_POSE, "nama": "YOLO11m-pose",
+        "teknis": "YOLO11m-pose rilis standar Ultralytics, model yang berjalan saat pameran.",
+    },
+    "yolo11n-pose-raja-exp0017.pt": {
+        "jenis": JENIS_POSE, "nama": "EXP-0017",
+        "teknis": "YOLO11n-pose hasil eksperimen EXP-0017 tim ML.",
+    },
+    "best.pt": {
+        "jenis": JENIS_BBOX, "nama": "EXP-006",
+        "description": "Model buatan tim dengan sedikit contoh orang berbaring. "
+                       "Alarm bisa terlambat atau tidak berbunyi.",
+        "teknis": "Model custom EXP-006, dilatih pada UR Fall Detection: 12 gambar berlabel "
+                  "lying_on_ground dari sekitar 1.500.",
+    },
+}
+
+# Alarm dan log pengaturan dari sebelum ada pemilih model hanya mencatat jenisnya.
+_LABEL_LAMA = {JENIS_POSE: "Kerangka tubuh (YOLO11-Pose)", JENIS_BBOX: "Kotak tubuh (model custom)"}
+
+
+class ModelTidakSiap(RuntimeError):
+    """Model terpilih tidak bisa dipakai, jadi deteksi berhenti. Tidak ada model pengganti.
+
+    str(e) pendek, untuk lencana kamera. `rinci` menyebut berkasnya, untuk Pengaturan.
+    """
+
+    def __init__(self, pendek: str, rinci: str):
+        super().__init__(pendek)
+        self.rinci = rinci
+
+
+@dataclass
+class _Muatan:
+    """Model yang sudah dimuat, beserta cara membaca keluarannya."""
+    model: object
+    jenis: str
+    kelas: dict      # khusus Kotak tubuh: indeks kelas model -> PostureClass
+
+
+# Model siap pakai dan model yang tidak bisa dipakai, per id (nama berkas). Sekali dimuat
+# model tetap di cache, supaya berganti model saat demo tidak memuat ulang berkasnya.
+_models: dict[str, _Muatan] = {}
+_masalah: dict[str, tuple[str, str]] = {}     # id -> (pendek, rinci)
+_aktif: Optional[str] = None
+_pemuat: Optional[threading.Thread] = None
 
 # Setiap kamera menjalankan inference lewat asyncio.to_thread, jadi beberapa thread
 # bisa masuk ke sini bersamaan begitu ada lebih dari satu kamera.
@@ -94,86 +126,195 @@ _load_lock = threading.Lock()
 _infer_lock = threading.Lock()
 
 
-# ---- Mode aktif --------------------------------------------
+# ---- Model terpilih ----------------------------------------
 
-def mode_aktif() -> str:
-    """Mode yang sedang dipakai. Jatuh ke bawaan config kalau belum pernah diset."""
-    global _mode
-    if _mode is None:
-        bawaan = get_settings().DETECTION_MODE
-        _mode = bawaan if bawaan in MODE_IDS else MODE_POSE
-    return _mode
+def id_model(nilai: str) -> str:
+    """Id model (nama berkas). Nilai lama "pose" dan "bbox", dari sebelum ada pemilih
+    model, menunjuk POSE_MODEL_PATH dan MODEL_PATH."""
+    s = get_settings()
+    lama = {JENIS_POSE: s.POSE_MODEL_PATH, JENIS_BBOX: s.MODEL_PATH}
+    return Path(lama[nilai]).name if nilai in lama else nilai
 
 
-def set_mode(mode: str) -> None:
-    """Ganti mode detektor. Model mode baru dimuat malas saat frame pertama."""
-    global _mode
-    if mode not in MODE_IDS:
-        raise ValueError(f"Mode tidak dikenal: {mode!r}. Pilihan: {sorted(MODE_IDS)}")
-    with _load_lock:
-        if _mode == mode:
-            return
-        _mode = mode
-    log.info(f"🔀 Mode deteksi diganti ke '{mode}'")
+def _bawaan() -> str:
+    return Path(get_settings().POSE_MODEL_PATH).name
+
+
+def model_aktif() -> str:
+    """Nama berkas model yang sedang dipakai. Jatuh ke DETECTION_MODE kalau belum dipilih."""
+    global _aktif
+    if _aktif is None:
+        _aktif = id_model(get_settings().DETECTION_MODE)
+    return _aktif
+
+
+def set_model(nilai: str) -> None:
+    """Tandai model terpilih. Tidak memuat apa pun dan tidak memeriksa berkasnya: model
+    tersimpan yang berkasnya hilang tetap terpilih, supaya galatnya terlihat."""
+    global _aktif
+    id = id_model(nilai)
+    if _aktif != id:
+        _aktif = id
+        log.info(f"🔀 Model deteksi: {id}")
+
+
+def label_model(id: Optional[str]) -> Optional[str]:
+    """Nama model untuk manusia, mis. "Kerangka tubuh · YOLO11m-pose"."""
+    if not id:
+        return None
+    if id in _LABEL_LAMA:
+        return _LABEL_LAMA[id]
+    dikenal = _DIKENAL.get(id, {})
+    muatan = _models.get(id)
+    jenis = muatan.jenis if muatan else dikenal.get("jenis")
+    nama = dikenal.get("nama", id)
+    return f"{JENIS_INFO[jenis]['label']} · {nama}" if jenis else nama
+
+
+def masalah_aktif() -> Optional[str]:
+    """Kenapa model terpilih tidak bisa dipakai, atau None."""
+    masalah = _masalah.get(model_aktif())
+    return masalah[1] if masalah else None
 
 
 # ---- Pemuatan model ----------------------------------------
 
-def _muat(mode: str):
-    """Ambil model untuk satu mode, muat dari berkas kalau belum ada di cache."""
-    model = _models.get(mode)
-    if model is not None:
-        return model
+def _path(id: str) -> Path:
+    s = get_settings()
+    for p in (s.POSE_MODEL_PATH, s.MODEL_PATH):
+        if Path(p).name == id:
+            return Path(p)
+    return Path(s.MODEL_DIR) / Path(id).name
 
-    with _load_lock:
-        # Diperiksa ulang di dalam lock: thread lain bisa saja sudah memuatnya
-        # selagi kita menunggu giliran.
-        model = _models.get(mode)
-        if model is not None:
-            return model
 
+def _kenali(model) -> tuple[Optional[str], dict, str]:
+    """Jenis model dari isinya: (jenis, peta kelas, alasan bila tidak didukung)."""
+    tugas = getattr(model, "task", None)
+    nama = dict(getattr(model, "names", None) or {})
+    if tugas == "pose":
+        titik = list(getattr(getattr(model, "model", None), "kpt_shape", None) or [])
+        if titik[:1] == [17]:
+            return JENIS_POSE, {}, ""
+        return None, {}, f"model pose dengan {titik[0] if titik else '?'} titik sendi, bukan 17 titik COCO."
+    if tugas == "detect":
+        postur = {p.value: p for p in PostureClass}
+        peta = {int(i): postur[str(n)] for i, n in nama.items() if str(n) in postur}
+        if len(peta) == len(nama) and set(peta.values()) == set(PostureClass):
+            return JENIS_BBOX, peta, ""
+        return None, {}, (f"model deteksi {len(nama)} kelas, bukan tiga kelas "
+                          "normal, transitional, lying_on_ground.")
+    return None, {}, f"tugas '{tugas}' tidak didukung; yang didukung pose dan deteksi tiga kelas postur."
+
+
+def pasang_model(id: str, model) -> None:
+    """Daftarkan model yang sudah dimuat, setelah jenisnya dikenali dari isinya."""
+    jenis, kelas, alasan = _kenali(model)
+    if jenis is None:
+        _masalah[id] = ("Model tidak didukung", f"{id}: {alasan}")
+        log.warning(f"⚠️ {id} tidak bisa dipilih: {alasan}")
+        return
+    _masalah.pop(id, None)
+    _models[id] = _Muatan(model, jenis, kelas)
+    log.info(f"✅ Model {id} dimuat ({JENIS_INFO[jenis]['label']})")
+
+
+def _coba_muat(id: str) -> None:
+    """Muat satu berkas. Dipanggil di dalam _load_lock; hasilnya di _models atau _masalah."""
+    path = _path(id)
+    ada = path.exists()
+    # Hanya YOLO11m-pose yang boleh diunduh, karena rilis standar Ultralytics. Model lain
+    # yang hilang tidak diganti apa pun: dulu Kotak tubuh diam-diam memakai yolo11n.pt
+    # COCO, sehingga yang berjalan bukan model yang dikira sedang dipakai.
+    if not ada and id != _bawaan():
+        _masalah[id] = ("Model tidak ditemukan", f"Model {id} tidak ditemukan di folder bobot.")
+        log.warning(f"⚠️ Model {id} tidak ditemukan di {path.parent}")
+        return
+    if not ada:
+        # Dicatat supaya kalau ini terjadi saat demo tanpa internet, sebab gagalnya terlihat.
+        log.info(f"⬇️ {id} belum ada; diunduh dari rilis Ultralytics ke {path.parent} (butuh internet).")
+    try:
         from ultralytics import YOLO
-
-        settings = get_settings()
-
-        if mode == MODE_POSE:
-            path = settings.POSE_MODEL_PATH
-            if not Path(path).exists():
-                # Berkas rilis standar Ultralytics, jadi aman diunduh otomatis.
-                # Tetap dicatat di log supaya kalau ini terjadi saat demo tanpa
-                # internet, penyebab gagalnya langsung kelihatan.
-                log.info(f"⚠️ Model pose tidak ada di '{path}'.")
-                log.info("   Ultralytics akan mengunduh 'yolo11m-pose.pt' (butuh internet).")
-                path = "yolo11m-pose.pt"
-        else:
-            path = settings.MODEL_PATH
-            if not Path(path).exists():
-                log.info(f"⚠️ Model custom belum ditemukan di '{path}'.")
-                log.info("   Menggunakan base model 'yolo11n.pt' sebagai fallback sementara (mode demo).")
-                log.info("   [DEMO MODE] Untuk mensimulasikan JATUH, tunjukkan 'cell phone' ke kamera!")
-                path = "yolo11n.pt"
-
-                global _CLASS_MAP
-                _CLASS_MAP = {
-                    0: PostureClass.NORMAL,             # Person -> Normal
-                    67: PostureClass.LYING_ON_GROUND,   # Cell phone -> Jatuh
-                }
-
-        _models[mode] = YOLO(path)
-        log.info(f"✅ Model '{mode}' loaded: {path}")
-        return _models[mode]
+        model = YOLO(str(path))
+    except Exception as e:  # berkas rusak, versi tidak cocok, atau unduhan gagal
+        sebab = "gagal dimuat" if ada else "tidak ada dan gagal diunduh"
+        _masalah[id] = ("Model gagal dimuat" if ada else "Model tidak ditemukan",
+                        f"Model {id} {sebab} ({type(e).__name__}).")
+        log.warning(f"⚠️ Model {id} {sebab}: {e}")
+        return
+    pasang_model(id, model)
 
 
-def load_model(model_path: Optional[str] = None):
-    """Muat model mode aktif. Tetap ada supaya pemanggil lama tidak perlu diubah."""
-    if model_path:
-        # Jalur ini hanya dipakai pengujian yang menunjuk berkas tertentu.
+def _muat(id: str) -> _Muatan:
+    """Model siap pakai untuk id ini, dimuat dari berkas kalau belum. Tanpa model pengganti."""
+    muatan = _models.get(id)
+    if muatan is None:
         with _load_lock:
-            from ultralytics import YOLO
-            _models[mode_aktif()] = YOLO(model_path)
-            log.info(f"✅ Model loaded: {model_path}")
-            return _models[mode_aktif()]
-    return _muat(mode_aktif())
+            # Diperiksa ulang di dalam lock: thread lain bisa saja sudah memuatnya
+            # selagi kita menunggu giliran.
+            if id not in _models and id not in _masalah:
+                _coba_muat(id)
+        muatan = _models.get(id)
+    if muatan is None:
+        pendek, rinci = _masalah[id]
+        raise ModelTidakSiap(pendek, rinci)
+    return muatan
+
+
+def _daftar_id() -> list[str]:
+    """Berkas .pt di folder bobot, ditambah model bawaan dan model terpilih walau berkasnya tidak ada."""
+    folder = Path(get_settings().MODEL_DIR)
+    ids = {p.name for p in folder.glob("*.pt")} if folder.is_dir() else set()
+    ids |= {_bawaan(), model_aktif()}
+    urutan = list(_DIKENAL)
+    return sorted(ids, key=lambda i: (urutan.index(i) if i in urutan else len(urutan), i))
+
+
+def muat_semua() -> None:
+    """Muat semua model di daftar, model terpilih lebih dulu, supaya berganti model dari
+    Pengaturan tidak menunggu. Yang gagal hanya dicatat di _masalah."""
+    aktif = model_aktif()
+    for id in sorted(_daftar_id(), key=lambda i: i != aktif):
+        try:
+            _muat(id)
+        except ModelTidakSiap:
+            pass
+
+
+def mulai_muat_latar() -> None:
+    """Jalankan muat_semua di thread latar. Dipanggil sekali saat backend menyala."""
+    global _pemuat
+    _pemuat = threading.Thread(target=muat_semua, name="muat-model", daemon=True)
+    _pemuat.start()
+
+
+def daftar_model() -> list[dict]:
+    """Pilihan Model deteksi untuk Pengaturan, beserta status muatnya."""
+    memuat = _pemuat is not None and _pemuat.is_alive()
+    hasil = []
+    for id in _daftar_id():
+        dikenal = _DIKENAL.get(id, {})
+        muatan = _models.get(id)
+        if muatan:
+            status, alasan = "siap", ""
+        elif id in _masalah:
+            status, alasan = "galat", _masalah[id][1]
+        elif memuat:
+            status, alasan = "memuat", "Sedang dimuat."
+        else:
+            status, alasan = "belum", "Belum dimuat. Mulai ulang backend untuk memuatnya."
+        jenis = muatan.jenis if muatan else dikenal.get("jenis")
+        info = JENIS_INFO.get(jenis, {}) if status != "galat" else {}
+        hasil.append({
+            "id": id,
+            "label": label_model(id),
+            "description": dikenal.get("description", info.get("description", "")) if info else "",
+            # Nama berkas sudah ada di label, jadi tidak diulang di sini.
+            "teknis": dikenal.get("teknis") or info.get("teknis", ""),
+            "recommended": id == _bawaan(),
+            "status": status,
+            "reason": alasan,
+        })
+    return hasil
 
 
 # ---- Kinematika pose (EXP-009) -----------------------------
@@ -296,7 +437,7 @@ def _postur_dari_pose(kpts: np.ndarray, aspect_ratio: float) -> tuple[PostureCla
 # ---- Inference ---------------------------------------------
 
 def run_inference(frame: np.ndarray) -> list[DetectionResult]:
-    """Jalankan inference pada satu frame, memakai mode yang sedang aktif.
+    """Jalankan inference pada satu frame, memakai model yang sedang dipilih.
 
     Args:
         frame: Frame video dalam format numpy array (BGR, dari OpenCV).
@@ -304,6 +445,9 @@ def run_inference(frame: np.ndarray) -> list[DetectionResult]:
     Returns:
         Satu DetectionResult per orang yang terdeteksi, urut dari confidence
         tertinggi. List kosong jika model benar-benar tidak menemukan siapa pun.
+
+    Raises:
+        ModelTidakSiap: model terpilih tidak ada, gagal dimuat, atau jenisnya tidak didukung.
 
     Semua kotak dikembalikan, bukan hanya yang paling yakin. Dulu hanya kotak
     ber-confidence tertinggi yang dipakai, sehingga orang yang berdiri jelas
@@ -316,12 +460,12 @@ def run_inference(frame: np.ndarray) -> list[DetectionResult]:
     detection_pipeline supaya cabang UNCERTAIN benar-benar berfungsi, dan supaya
     deteksi berkeyakinan rendah tetap bisa digambar di stream untuk diagnosa.
     """
-    mode = mode_aktif()
-    model = _muat(mode)
+    muatan = _muat(model_aktif())
+    pose = muatan.jenis == JENIS_POSE
     settings = get_settings()
 
     with _infer_lock:
-        results = model(frame, verbose=False, conf=settings.DETECTION_MIN_CONF)
+        results = muatan.model(frame, verbose=False, conf=settings.DETECTION_MIN_CONF)
 
     if not results or len(results[0].boxes) == 0:
         return []
@@ -331,7 +475,7 @@ def run_inference(frame: np.ndarray) -> list[DetectionResult]:
     urutan = sorted(range(len(boxes)), key=lambda i: float(boxes.conf[i].item()), reverse=True)
 
     keypoints = None
-    if mode == MODE_POSE:
+    if pose:
         keypoints = getattr(results[0], "keypoints", None)
         if keypoints is None or keypoints.data is None:
             # Bukan model pose, atau keypoint-nya tidak keluar.
@@ -357,7 +501,7 @@ def run_inference(frame: np.ndarray) -> list[DetectionResult]:
         if luas_kotak / luas_frame < settings.MIN_BOX_AREA_FRAC:
             continue
 
-        if mode == MODE_POSE:
+        if pose:
             if len(keypoints.data) <= idx:
                 continue
             kpts = keypoints.data[idx].cpu().numpy()
@@ -391,7 +535,7 @@ def run_inference(frame: np.ndarray) -> list[DetectionResult]:
         else:
             cls_id = int(boxes.cls[idx].item())
             hasil.append(DetectionResult(
-                posture=_CLASS_MAP.get(cls_id, PostureClass.NORMAL),
+                posture=muatan.kelas.get(cls_id, PostureClass.NORMAL),
                 confidence=confidence,
                 bbox=bbox,
             ))
@@ -402,10 +546,11 @@ def run_inference(frame: np.ndarray) -> list[DetectionResult]:
 def unload_model() -> None:
     """Unload semua model dari memori (untuk cleanup).
 
-    Mode aktif ikut dilupakan supaya pemanggilan berikutnya membacanya ulang dari
-    settings -- penting agar pengujian tidak saling mewarisi mode.
+    Model terpilih dan catatan galat ikut dilupakan, supaya pemanggilan berikutnya
+    membacanya ulang dari settings -- penting agar pengujian tidak saling mewarisi.
     """
-    global _mode
+    global _aktif
     with _load_lock:
         _models.clear()
-        _mode = None
+        _masalah.clear()
+        _aktif = None

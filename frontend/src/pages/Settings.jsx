@@ -45,17 +45,20 @@ const TEKS_NOTIFIKASI = {
 
 const masaSimpan = (hari, nol) => (hari > 0 ? `${hari} hari, lalu dihapus otomatis` : nol);
 
+// Model yang belum bisa dipilih; alasannya tampil di bawah pilihan dan di ⓘ.
+const STATUS_MODEL = { memuat: 'sedang dimuat', belum: 'belum dimuat', galat: 'tidak bisa dipakai' };
+
 /**
  * Siapa mengubah apa dan kapan. Angka alarm di Riwayat Insiden hanya bisa ditafsirkan bila
  * diketahui ambang dan model yang berlaku saat itu.
  */
-function RiwayatPerubahan({ riwayat, daftarMode, opsiFoto }) {
+function RiwayatPerubahan({ riwayat, opsiFoto }) {
     if (riwayat === 'galat') return <p className="text-sm text-red-700 dark:text-red-400">{PESAN_TERPUTUS}</p>;
     if (!riwayat) return <p className="text-sm text-slate-500">Memuat…</p>;
     if (!riwayat.length) return <p className="text-sm text-slate-500">Belum ada perubahan yang tercatat.</p>;
+    // Nama model sudah ditulis server, termasuk pilihan lama dan berkas yang sudah tidak ada.
     const nilai = (r, v) => {
         if (v == null || v === '') return '–';
-        if (r.kunci === 'detection_mode') return daftarMode.find((m) => m.id === v)?.label || v;
         if (r.kunci === 'telegram_photo_mode') return opsiFoto.find((o) => o.id === v)?.label || v;
         return v;
     };
@@ -226,6 +229,14 @@ export default function Settings() {
         return () => clearInterval(t);
     }, [galatMuat, ambil, ambilRiwayat]);
 
+    // Model dimuat di latar sesudah backend menyala; daftarnya diperbarui sampai semuanya selesai.
+    const adaMemuat = daftarMode.some((m) => m.status === 'memuat');
+    useEffect(() => {
+        if (!adaMemuat) return undefined;
+        const t = setTimeout(() => ambil(true), 3000);
+        return () => clearTimeout(t);
+    }, [adaMemuat, daftarMode, ambil]);
+
     const berubah = Number(threshold) !== Number(tersimpan.threshold) || mode !== tersimpan.mode;
 
     const simpanDeteksi = async (e) => {
@@ -322,6 +333,8 @@ export default function Settings() {
         : kabari('Browser ini tidak menampilkan notifikasi dari halaman web, biasanya di HP. Di HP, andalkan pesan Telegram.', 'galat'));
 
     const modeBerlaku = daftarMode.find((m) => m.id === tersimpan.mode);
+    const pilihanModel = daftarMode.find((m) => m.id === mode);
+    const modelBermasalah = pilihanModel?.status === 'galat';
 
     return (
         /* Mulai 1280 px halaman ini setinggi layar dikurangi banner alarm dan tidak menggulir:
@@ -352,48 +365,42 @@ export default function Settings() {
                 <div className="contents xl:flex xl:flex-col xl:gap-4 xl:min-h-0 xl:overflow-y-auto">
                     <Bagian id="atur-deteksi" judul="Deteksi" keterangan="Berlaku untuk semua kamera." className="xl:flex-1"
                         penjelasan={<>
-                            <p className="paragraf-penuh">Model menentukan cara sistem membaca postur. Mengganti model mereset hitungan durasi berbaring di semua kamera.</p>
-                            {/* Batasan model yang dipindah dari deskripsi kartunya, supaya kartu cukup dua kalimat. */}
+                            <p className="paragraf-penuh">Model menentukan cara sistem membaca postur. Pilihannya berisi semua berkas model di folder bobot server; berkas yang jenisnya tidak didukung tampil tetapi tidak bisa dipilih. Mengganti model mereset hitungan durasi berbaring di semua kamera.</p>
+                            {/* Batasan model yang dipindah dari keterangan di bawah pilihan, supaya cukup dua kalimat. */}
                             <p className="paragraf-penuh">Kerangka tubuh bisa tidak membaca tubuh yang tertutup selimut atau perabot. Kotak tubuh sering membaca orang berbaring sebagai transisi, karena contoh orang berbaring di data latihnya sangat sedikit.</p>
                             <p className="paragraf-penuh">Waktu tunggu yang lebih pendek berarti lebih banyak alarm palsu. Yang lebih panjang berarti pertolongan bisa terlambat.</p>
-                            {daftarMode.some((m) => m.teknis) && (
+                            {daftarMode.some((m) => m.teknis || m.reason) && (
                                 <dl className="space-y-1 text-xs text-slate-500">
                                     {daftarMode.map((m) => (
-                                        <div key={m.id}><dt className="inline font-medium">{m.label}: </dt><dd className="inline">{m.teknis}</dd></div>
+                                        <div key={m.id}><dt className="inline font-medium">{m.label}: </dt><dd className="inline">{m.teknis || m.reason}</dd></div>
                                     ))}
                                 </dl>
                             )}
                         </>}>
                         <form onSubmit={simpanDeteksi} className="flex flex-col gap-4 xl:flex-1">
-                            {/* Dua kartu berisi akibatnya, bukan dropdown nama teknis: yang dipilih
-                                perawat adalah perilaku alarmnya, bukan arsitektur modelnya. */}
-                            <fieldset>
-                                <legend className={`${LABEL} mb-2`}>Model deteksi</legend>
-                                {daftarMode.length === 0 && <p className="text-sm text-slate-500">Memuat…</p>}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
+                            {/* Dropdown, karena isinya mengikuti berkas di folder bobot server. Akibat
+                                model yang dipilih ditulis di bawahnya untuk perawat; rinciannya di ⓘ. */}
+                            <div className="space-y-1.5">
+                                <label htmlFor="model-deteksi" className={LABEL}>Model deteksi</label>
+                                <select id="model-deteksi" value={mode} onChange={(e) => setMode(e.target.value)}
+                                    disabled={!siap || daftarMode.length === 0} aria-describedby="model-ket" className={PILIH}>
+                                    {daftarMode.length === 0 && <option value="">Memuat…</option>}
                                     {daftarMode.map((m) => (
-                                        <label
-                                            key={m.id}
-                                            className={`flex flex-col gap-1 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors ${mode === m.id
-                                                ? 'border-slate-900 ring-1 ring-slate-900 dark:border-slate-100 dark:ring-slate-100'
-                                                : 'border-slate-300 dark:border-slate-700 hover:border-slate-500'} ${!siap ? 'opacity-50' : ''}`}
-                                        >
-                                            <span className="flex items-center gap-2">
-                                                <input type="radio" name="model-deteksi" value={m.id} checked={mode === m.id}
-                                                    onChange={() => setMode(m.id)} disabled={!siap}
-                                                    className="accent-slate-700 dark:accent-slate-300" />
-                                                <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">{m.label}</span>
-                                                {m.recommended && <span className="text-xs text-slate-500">· disarankan</span>}
-                                            </span>
-                                            <span className="text-xs text-slate-600 dark:text-slate-400 leading-snug">{m.description}</span>
-                                        </label>
+                                        <option key={m.id} value={m.id} disabled={m.status !== 'siap'}>
+                                            {m.label}{m.recommended ? ' (disarankan)' : ''}{STATUS_MODEL[m.status] ? ` · ${STATUS_MODEL[m.status]}` : ''}
+                                        </option>
                                     ))}
-                                </div>
+                                </select>
+                                <p id="model-ket" className={`text-xs leading-snug ${modelBermasalah ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'}`}>
+                                    {pilihanModel?.status === 'siap' ? pilihanModel.description
+                                        : modelBermasalah && mode === tersimpan.mode ? `Deteksi berhenti. ${pilihanModel.reason}`
+                                            : pilihanModel?.reason}
+                                </p>
                                 {/* Selalu tampil, supaya memilih model lain tidak menyisipkan baris baru. */}
-                                <p className={`text-xs mt-1.5 ${mode !== tersimpan.mode ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-slate-500'}`}>
+                                <p className={`text-xs ${mode !== tersimpan.mode ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-slate-500'}`}>
                                     Mengganti model mereset hitungan di semua kamera.
                                 </p>
-                            </fieldset>
+                            </div>
 
                             <div className="space-y-1.5">
                                 <div className="flex items-baseline justify-between gap-3">
@@ -504,7 +511,7 @@ export default function Settings() {
                             digulir dengan keyboard (WCAG 2.1.1). Isinya tidak memuat tombol. */}
                         <div tabIndex={0} role="region" aria-label="Riwayat perubahan pengaturan"
                             className="xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:overscroll-contain rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                            <RiwayatPerubahan riwayat={riwayat} daftarMode={daftarMode} opsiFoto={opsiFoto} />
+                            <RiwayatPerubahan riwayat={riwayat} opsiFoto={opsiFoto} />
                         </div>
                     </Bagian>
                 </div>
@@ -585,7 +592,7 @@ export default function Settings() {
                         penjelasan={<p className="paragraf-penuh">FallDetect adalah prototipe proyek mahasiswa. Alarm adalah pemberitahuan kemungkinan jatuh dan tetap perlu diperiksa langsung oleh perawat.</p>}>
                         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-sm">
                             <dt className="text-slate-500">Model aktif</dt>
-                            <dd>{modeBerlaku?.label || '…'}</dd>
+                            <dd>{modeBerlaku ? `${modeBerlaku.label}${modeBerlaku.status === 'galat' ? ' · tidak bisa dipakai' : ''}` : '…'}</dd>
                             <dt className="text-slate-500">Backend</dt>
                             <dd className="font-mono text-xs break-all self-center">{API_BASE}</dd>
                         </dl>

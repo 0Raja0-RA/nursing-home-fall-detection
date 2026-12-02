@@ -238,7 +238,7 @@ class SettingRepository:
         s = await self.semua()
         foto = s.get(KUNCI_TG_FOTO)
         return TelegramSettings(
-            photo_mode=foto if foto in MODE_FOTO_TELEGRAM else "buram",
+            photo_mode=foto if foto in MODE_FOTO_TELEGRAM else "utuh",
             send_drills=s.get(KUNCI_TG_LATIHAN) == "1",
             camera_offline=s.get(KUNCI_TG_KAMERA, "1") == "1",
         )

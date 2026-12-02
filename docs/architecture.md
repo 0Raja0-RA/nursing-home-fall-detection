@@ -83,6 +83,21 @@ graph TD
     SM -->|alert record| DB[(SQLite)]
 ```
 
+### Model deteksi
+
+- Setiap berkas `.pt` di `MODEL_DIR` (`ml/models/fall_detection/weights/`) dimuat di thread latar
+  `muat-model` sesaat setelah backend menyala, model terpilih lebih dulu
+  (`app/services/inference_service.py`).
+- Jenisnya dikenali dari isi berkas: model pose 17 titik sendi menjadi Kerangka tubuh, dan model
+  deteksi dengan tepat tiga kelas `normal`, `transitional`, `lying_on_ground` menjadi Kotak tubuh.
+  Berkas lain tampil di Pengaturan dengan alasannya, tetapi tidak bisa dipilih.
+- Satu pilihan untuk semua kamera, disimpan di `app_settings` sebagai nama berkas. Nilai lama
+  `pose` dan `bbox` menunjuk `POSE_MODEL_PATH` dan `MODEL_PATH`.
+- Tidak ada model pengganti. Hanya YOLO11m-pose (`POSE_MODEL_PATH`) yang diunduh bila berkasnya
+  tidak ada. Bila model terpilih tidak bisa dipakai, pipeline tetap mengirim video, tetapi
+  `run_inference` menolak dengan `ModelTidakSiap`: state machine tidak diperbarui, `status_update`
+  membawa `galat` berisi alasan singkatnya, dan Mode latihan ditolak `409`.
+
 ### Kamera pengunjung (webcam dari browser)
 
 Pengunjung yang sudah masuk bisa menguji deteksi dengan webcam perangkatnya sendiri, tanpa
@@ -204,6 +219,8 @@ berasal dari riset referensi UI/UX proyek ini (audit 41 temuan, rencana Tahap 1 
    berbaring N detik", tidak pernah "Terdeteksi jatuh" atau "tidak bergerak".
 2. **Tidak ada rasa aman palsu.** Kamera yang tidak menemukan orang tidak disebut
    Normal, dan kamera yang buta selalu terlihat sebagai Terputus, di layar dan di grup.
+   Kamera yang deteksinya berhenti karena model tidak bisa dipakai tidak disebut Terpantau;
+   lencananya menulis alasannya.
 3. **Satu warna, satu arti.** Merah hanya untuk alarm yang belum direspons. Amber untuk
    hitungan berbaring dan untuk alarm yang sudah ada yang menuju lokasi. Biru untuk
    latihan dan info. Abu-abu untuk hal teknis dan keterangan. Hijau hanya untuk logo,
@@ -239,8 +256,9 @@ berasal dari riset referensi UI/UX proyek ini (audit 41 temuan, rencana Tahap 1 
    tampil; alarm baru tetap berbunyi. Menjeda deteksi juga tidak pernah otomatis: Mode
    perawatan dimulai manusia per kamera, paling lama 2 jam, berhitung mundur, tercatat,
    dan dikabarkan ke grup. Alarm yang sudah terbuka tidak ikut tertutup.
-7. **Privasi lebih dulu.** Foto di Telegram bawaannya diburamkan dan semua pesan
-   dilindungi dari penerusan. Foto dan klip kejadian memakai tampilan privasi kamera yang
+7. **Privasi lebih dulu.** Foto di Telegram bawaannya utuh tetapi tertutup sampai diketuk
+   sejak 2026-12-02 (sebelumnya buram); buram atau tanpa foto dipilih di Pengaturan. Semua
+   pesan dilindungi dari penerusan. Foto dan klip kejadian memakai tampilan privasi kamera yang
    sama dengan videonya dan hanya bisa dibuka setelah masuk, klip tidak pernah dikirim ke
    Telegram, dan foto serta klip dihapus otomatis setelah masa simpannya (bawaan 30 dan 7
    hari, terlihat di Pengaturan).
@@ -295,6 +313,7 @@ berasal dari riset referensi UI/UX proyek ini (audit 41 temuan, rencana Tahap 1 
 | Latihan | labu kimia, biru | Mode latihan berjalan | ikuti alur seperti alarm sungguhan |
 | Mode perawatan 09:32 | jam, biru bergaris | deteksi dan video dijeda manual, dengan hitung mundur; jatuh di ruang ini tidak terdeteksi | lanjutkan pemantauan setelah perawatan selesai, atau biarkan habis sendiri |
 | Terputus | kamera tercoret, garis putus-putus | kamera tidak mengirim gambar; jatuh di ruang ini tidak terdeteksi | periksa daya, jaringan, dan alamat di Daftar Kamera |
+| Model tidak ditemukan (atau alasan lain dari backend) | lingkaran tercoret, garis putus-putus | model terpilih tidak ada atau tidak bisa dipakai; video tetap tampil, tetapi deteksi di semua kamera berhenti | pilih model lain di Pengaturan, atau taruh berkasnya lalu jalankan ulang backend |
 
 ### Status insiden (banner dan Riwayat Insiden)
 

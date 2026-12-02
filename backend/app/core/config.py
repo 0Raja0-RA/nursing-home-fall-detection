@@ -12,6 +12,9 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings
 
+# Folder bobot model. Berkas .pt tidak ikut git; letaknya dijelaskan di README.
+_FOLDER_BOBOT = Path(__file__).resolve().parents[3] / "ml" / "models" / "fall_detection" / "weights"
+
 
 class Settings(BaseSettings):
     """Application settings — diambil dari environment variables."""
@@ -27,22 +30,22 @@ class Settings(BaseSettings):
     # ---- Database ------------------------------------------
     DATABASE_URL: str = "sqlite+aiosqlite:///./fall_detection.db"
 
-    # ---- Model Path ----------------------------------------
-    # Path relatif ke file .pt hasil training YOLO11
-    MODEL_PATH: str = str(
-        Path(__file__).resolve().parents[3] / "ml" / "models" / "fall_detection" / "weights" / "best.pt"
-    )
-    # Model kedua: estimasi pose (17 keypoint). Dipakai mode "pose".
-    # YOLO11m-pose rilis standar Ultralytics: model yang berjalan saat pameran
-    # (konfirmasi Raja, 2026-11-27). Kalau belum ada, diunduh otomatis saat
-    # pertama dipakai. Jangan tulis nama telanjang "yolo11m-pose.pt" di kode --
-    # Ultralytics akan meresolusinya relatif ke working directory dan mengunduh
-    # salinan baru ke sana, bukan memakai berkas yang sudah ada di repo.
-    POSE_MODEL_PATH: str = str(
-        Path(__file__).resolve().parents[3] / "ml" / "models" / "fall_detection" / "weights" / "yolo11m-pose.pt"
-    )
-    # Mode detektor bawaan saat database masih kosong: "bbox" | "pose".
-    # Nilai yang benar-benar dipakai dibaca dari tabel app_settings saat startup.
+    # ---- Model ---------------------------------------------
+    # Setiap berkas .pt di folder ini dimuat saat backend menyala dan tampil di pilihan
+    # Model deteksi di Pengaturan. Jenisnya dikenali dari isi berkas (pose 17 titik sendi,
+    # atau deteksi tiga kelas normal/transitional/lying_on_ground).
+    MODEL_DIR: str = str(_FOLDER_BOBOT)
+    # Model bawaan: YOLO11m-pose rilis standar Ultralytics, yang berjalan saat pameran
+    # (konfirmasi Raja, 2026-11-27). Satu-satunya model yang diunduh otomatis bila
+    # berkasnya belum ada, ke path ini juga. Jangan tulis nama telanjang
+    # "yolo11m-pose.pt" di kode -- Ultralytics akan meresolusinya relatif ke working
+    # directory dan mengunduh salinan baru ke sana, bukan memakai berkas yang sudah ada.
+    POSE_MODEL_PATH: str = str(_FOLDER_BOBOT / "yolo11m-pose.pt")
+    # Model custom tim (EXP-006). Nilai tersimpan lama "bbox" menunjuk berkas ini, dan
+    # nilai lama "pose" menunjuk POSE_MODEL_PATH.
+    MODEL_PATH: str = str(_FOLDER_BOBOT / "best.pt")
+    # Model terpilih saat database masih kosong: nama berkas di MODEL_DIR, atau "pose" /
+    # "bbox" seperti dulu. Pilihan dari Pengaturan disimpan di tabel app_settings.
     DETECTION_MODE: str = "pose"
 
     CONFIDENCE_THRESHOLD: float = 0.5
@@ -107,6 +110,7 @@ class Settings(BaseSettings):
     # ---- Camera --------------------------------------------
     # Dipakai sebagai kamera bawaan saat tabel `cameras` masih kosong. Setelah ada
     # kamera terdaftar, sumbernya diambil dari database (bisa diatur dari dashboard).
+    # Kosong = mulai tanpa kamera, misalnya di server tanpa webcam.
     CAMERA_SOURCE: str = "0"  # "0" = webcam, atau URL RTSP
     # 10, sama dengan pameran. Di CPU tanpa GPU, YOLO11m-pose sendiri hanya sanggup
     # sekitar 4 frame per detik; timer tetap mengikuti waktu nyata (MAX_FRAME_GAP_SEC).

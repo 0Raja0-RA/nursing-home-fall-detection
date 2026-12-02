@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="#coba-langsung">Coba langsung</a> ·
   <a href="#menjalankan">Menjalankan</a> ·
   <a href="#fitur">Fitur</a> ·
   <a href="#cara-kerja">Cara kerja</a> ·
@@ -38,11 +39,20 @@ dan bisa memberi alarm palsu, jadi tidak menggantikan pengawasan perawat.
 - **Riwayat insiden.** Antrean yang perlu ditindaklanjuti, angka 30 hari terakhir, foto dan klip
   kejadian, ringkasan per shift, dan unduhan CSV.
 - **Privasi per kamera.** Video tampil utuh, diburamkan, atau hanya kerangka tubuh. Foto di Telegram
-  bawaannya diburamkan.
+  bawaannya utuh tetapi tertutup sampai diketuk, dan bisa diganti buram atau tanpa foto.
 - **Mode latihan.** Menjalankan alur alarm sungguhan di satu kamera tanpa ikut dihitung sebagai
   insiden.
 - **Layar dinding dan akses pengunjung.** Tampilan penuh untuk monitor ruang perawat, dan QR
   lihat-saja untuk pengunjung.
+
+## Coba langsung
+
+Dashboard daring berjalan di Hugging Face Space, dengan kode dari cabang `main` repo ini:
+**[huggingface.co/spaces/YonoBengkel/fall-detect](https://huggingface.co/spaces/YonoBengkel/fall-detect)**.
+Akunnya tidak dipublikasikan; penguji mendapatkannya bersama petunjuk di folder pengumpulan.
+
+Space gratis di Hugging Face tidur bila tidak dikunjungi selama 48 jam. Membukanya menyalakannya
+lagi; tunggu sampai halaman masuk tampil.
 
 ## Menjalankan
 
@@ -132,42 +142,40 @@ Tes backend tidak butuh model, kamera, maupun internet:
 
 ### Model
 
-Bobot `.pt` tidak ikut `git clone`, karena dikecualikan lewat `.gitignore`. Mode bawaannya,
-**Kerangka tubuh** (mode `pose`), memakai `yolo11m-pose.pt`: model rilis standar Ultralytics, bukan
-hasil training kita, dan model yang berjalan saat pameran. Bila berkasnya belum ada, backend
-mengunduhnya sendiri saat pertama menyala. Supaya demo tidak bergantung pada internet, unduh sekali
-ke folder yang dibaca backend:
+Bobot `.pt` tidak ikut `git clone`, karena dikecualikan lewat `.gitignore`. Model bawaannya,
+**Kerangka tubuh · YOLO11m-pose** (`yolo11m-pose.pt`), adalah rilis standar Ultralytics, bukan hasil
+training kita, dan model yang berjalan saat pameran. Bila berkasnya belum ada, backend mengunduhnya
+sendiri saat pertama menyala. Supaya demo tidak bergantung pada internet, unduh sekali ke folder yang
+dibaca backend:
 
 ```powershell
 .venv\Scripts\python.exe -c "from ultralytics import YOLO; YOLO('ml/models/fall_detection/weights/yolo11m-pose.pt')"
 ```
 
-**Model kedua (opsional): Kotak tubuh.** Halaman **Pengaturan** punya pilihan model, ditampilkan
-sebagai dua kartu: **Kerangka tubuh** (mode `pose`) dan **Kotak tubuh** (mode `bbox`). Mode `bbox`
-memakai `best.pt` hasil **EXP-006**. Minta berkasnya ke anggota ML, lalu taruh di:
+**Model lain.** Halaman **Pengaturan** punya pilihan **Model deteksi** yang berisi setiap berkas `.pt`
+di `ml\models\fall_detection\weights\`. Semuanya dimuat di latar saat backend menyala, dan jenisnya
+dikenali dari isi berkas:
 
-```
-ml\models\fall_detection\weights\best.pt
-```
-
-Tanpa berkas itu, mode `bbox` memakai bobot COCO `yolo11n.pt` sebagai pengganti, yang tidak membaca
-postur. Mode bawaan tidak terpengaruh. Periksa berkas yang kamu terima, karena bobot COCO berukuran
-mirip dan mudah tertukar, dan kalau tertukar kelasnya kacau tanpa pesan error:
-
-```powershell
-.venv\Scripts\python.exe -c "from ultralytics import YOLO; print(YOLO('ml/models/fall_detection/weights/best.pt').names)"
-```
-
-| Yang muncul | Artinya |
+| Isi berkas | Tampil sebagai |
 |---|---|
-| `{0: 'normal', 1: 'transitional', 2: 'lying_on_ground'}` | Benar |
-| 80 kelas berisi `person`, `car`, dst. | **Salah** — itu bobot COCO, minta ulang |
+| Model pose dengan 17 titik sendi | **Kerangka tubuh**: postur dihitung dari sudut tulang belakang antara titik tengah bahu dan titik tengah pinggul |
+| Model deteksi dengan tepat tiga kelas `normal`, `transitional`, `lying_on_ground` | **Kotak tubuh**: kelas postur dibaca langsung dari model |
+| Lainnya, misalnya bobot COCO 80 kelas | Tampil dengan alasannya, tetapi tidak bisa dipilih |
 
-Bedanya: mode `bbox` membaca kelas postur langsung dari model custom kita, sedangkan mode `pose`
-menghitung postur dari sudut tulang belakang antara titik tengah bahu dan titik tengah pinggul.
-Pilihan ini tersimpan di database, jadi bertahan setelah backend di-restart.
+Dua bobot tim tidak ikut repo: `best.pt` (**Kotak tubuh · EXP-006**) dan
+`yolo11n-pose-raja-exp0017.pt` (**Kerangka tubuh · EXP-0017**). Penguji mendapatkannya di folder
+pengumpulan. Taruh keduanya di folder di atas, lalu jalankan ulang backend.
 
-> **Mana yang lebih baik belum terjawab.** Pada dataset kita, mode `bbox` terlihat lebih unggul —
+Hanya YOLO11m-pose yang diunduh otomatis, dan tidak ada model pengganti. Bila model terpilih tidak
+ada atau gagal dimuat, deteksi di semua kamera berhenti: video tetap tampil, lencana kamera menulis
+alasannya (misalnya **Model tidak ditemukan**), Pengaturan menampilkan rinciannya, dan Mode latihan
+ditolak sampai model lain dipilih.
+
+Satu pilihan berlaku untuk semua kamera, dan tersimpan di database, jadi bertahan setelah backend
+di-restart. Database lama yang menyimpan `pose` atau `bbox` tetap terbaca: `pose` menunjuk
+`yolo11m-pose.pt`, dan `bbox` menunjuk `best.pt`. Setiap alarm mencatat model yang dipakai.
+
+> **Mana yang lebih baik belum terjawab.** Pada dataset kita, Kotak tubuh (EXP-006) terlihat lebih unggul —
 > tapi angka itu tidak bisa dipercaya, karena model itu dilatih pada gambar yang sama dan dataset ini
 > cuma punya **12 gambar** berlabel `lying_on_ground` dari sekitar 1.500. Justru ketimpangan itu yang
 > menjelaskan kenapa model custom sering membaca orang berbaring sebagai `transitional` di dunia
@@ -199,7 +207,8 @@ WebSocket wajib login. Pengunjung pameran masuk lewat QR di stand (lihat
 > `http://IP-LAPTOP:8000` (backend harus dijalankan dengan `HOST=0.0.0.0`).
 
 Saat pertama dijalankan, satu kamera dibuat otomatis dari `CAMERA_SOURCE` di `run-backend.bat`
-(bawaannya `0`, webcam laptop). Selanjutnya kamera diatur dari dashboard — lihat
+(bawaannya `0`, webcam laptop). Bila `CAMERA_SOURCE` dikosongkan, backend mulai tanpa kamera,
+misalnya di server tanpa webcam. Selanjutnya kamera diatur dari dashboard — lihat
 [Mengelola Kamera](#mengelola-kamera).
 
 ### Notifikasi Telegram
@@ -218,9 +227,10 @@ Jalankan ulang backend, masuk ke dashboard, lalu uji lewat **Pengaturan → Tele
 uji**.
 
 Saat ada alarm, grup menerima satu pesan per insiden: nama ruang, lama terbaca berbaring, jam, dan
-foto kejadian yang **diburamkan** (bisa diganti di **Pengaturan → Privasi**). Pesannya membawa tombol
-**Saya ke sana** dan **Alarm palsu**; begitu ada yang menekan, di Telegram atau di dashboard, pesan
-yang sama disunting supaya seluruh grup melihat siapa yang menuju lokasi. Bila belum ada yang menekan
+foto kejadian yang utuh tetapi **tertutup sampai diketuk** (bisa diganti buram atau tanpa foto di
+**Pengaturan → Privasi**). Pesannya membawa tombol **Saya ke sana** dan **Alarm palsu**; begitu ada
+yang menekan, di Telegram atau di dashboard, pesan yang sama disunting supaya seluruh grup melihat
+siapa yang menuju lokasi. Bila belum ada yang menekan
 **Saya ke sana** setelah beberapa menit (bawaan 2, diatur di **Pengaturan**), grup menerima pengingat
 sebagai balasan ke pesan alarm, paling banyak tiga kali. Latihan tidak dikirim ke grup kecuali
 dinyalakan di Pengaturan, dan grup juga dikabari bila kamera terputus lebih dari 30 detik atau dijeda
@@ -274,7 +284,7 @@ Hal yang perlu diketahui:
 - **Batas 4 kamera** (`MAX_CAMERAS`). Inference berjalan di CPU, jadi tiap kamera menambah beban
   secara linear.
 - `CAMERA_SOURCE` di `run-backend.bat` hanya dipakai untuk membuat kamera **pertama** saat database
-  masih kosong. Setelah itu diabaikan.
+  masih kosong. Setelah itu diabaikan. Nilai kosong berarti tidak ada kamera pertama.
 
 #### HP sebagai kamera lewat QR
 

@@ -33,13 +33,17 @@ export function jamDari(ms) {
  *   sisaJeda: detik tersisa Mode perawatan; 0 atau kosong bila tidak dijeda.
  *   tanpaKabar: dashboard tidak mendapat jawaban dari server, jadi keadaan kamera tidak
  *     diketahui. Tampil seperti Terputus (prinsip 2), dengan kata yang jujur.
+ *   galat: alasan singkat dari backend bila deteksi berhenti, misalnya "Model tidak
+ *     ditemukan". Gambar tetap tampil, tetapi tidak ada yang dipantau, jadi tidak boleh
+ *     terbaca Terpantau.
  *
  * Returns: { kode, label }. kode menentukan bentuk dan warna di StatusKamera.
  */
-export function bacaStatus({ aktif, state, adaOrang, durasi, ambang, latihan, sisaJeda, tanpaKabar }) {
+export function bacaStatus({ aktif, state, adaOrang, durasi, ambang, latihan, sisaJeda, tanpaKabar, galat }) {
     if (tanpaKabar) return { kode: 'terputus', label: 'Tanpa kabar dari server' };
     if (!aktif) return { kode: 'terputus', label: 'Terputus' };
     if (sisaJeda > 0) return { kode: 'perawatan', label: `Mode perawatan ${mmss(sisaJeda)}` };
+    if (galat) return { kode: 'berhenti', label: galat };
     const awalan = latihan ? 'Latihan · ' : '';
     if (state === 'confirmed_fall') {
         return { kode: latihan ? 'latihan' : 'jatuh', label: `${awalan}Kemungkinan jatuh · ${mmss(durasi)}` };

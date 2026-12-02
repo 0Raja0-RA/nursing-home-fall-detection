@@ -6,7 +6,7 @@ REST endpoints untuk manajemen konfigurasi runtime.
 Endpoints:
     GET  /api/settings/            — Ambil konfigurasi aktif
     PUT  /api/settings/threshold   — Update threshold durasi falling
-    PUT  /api/settings/mode        — Ganti model detektor (bbox / pose)
+    PUT  /api/settings/mode        — Ganti model deteksi (nama berkas di folder bobot)
     PUT  /api/settings/telegram    — Foto Telegram, kirim latihan, kabar kamera putus
     PUT  /api/settings/eskalasi    — Menit tanpa respons sebelum alarm dieskalasi
     PUT  /api/settings/shift       — Pola shift untuk ringkasan serah terima
@@ -93,8 +93,8 @@ async def _jawaban(db: AsyncSession) -> SettingsResponse:
         confidence_threshold=settings.CONFIDENCE_THRESHOLD,
         # Sandi di alamat kamera (rtsp://user:sandi@...) tidak ikut dikirim ke browser.
         camera_source=samarkan_sumber(settings.CAMERA_SOURCE),
-        detection_mode=inference_service.mode_aktif(),
-        available_modes=inference_service.MODE_INFO,
+        detection_mode=inference_service.model_aktif(),
+        available_modes=inference_service.daftar_model(),
         telegram_configured=bool(settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID),
         telegram=await SettingRepository(db).telegram(),
         photo_modes=[Pilihan(id=k, label=v) for k, v in MODE_FOTO_TELEGRAM.items()],
@@ -111,10 +111,12 @@ async def muat_dari_db(session: AsyncSession) -> None:
     """Terapkan pengaturan yang tersimpan. Dipanggil sekali saat startup."""
     tersimpan = await SettingRepository(session).semua()
 
-    mode = tersimpan.get(KUNCI_MODE)
-    if mode in inference_service.MODE_IDS:
-        inference_service.set_mode(mode)
-        log.info(f"⚙️  Mode deteksi dari database: {mode}")
+    model = tersimpan.get(KUNCI_MODE)
+    if model:
+        # Berkasnya tidak diperiksa: model tersimpan yang hilang tetap terpilih dan
+        # galatnya terlihat, bukan diganti model lain diam-diam.
+        inference_service.set_model(model)
+        log.info(f"⚙️  Model deteksi dari database: {inference_service.model_aktif()}")
 
     nilai = tersimpan.get(KUNCI_THRESHOLD)
     if nilai:
@@ -168,37 +170,40 @@ async def update_threshold(payload: ThresholdUpdate, user=Depends(wajib_login), 
 
 @router.put("/mode", response_model=SettingsResponse)
 async def update_mode(payload: ModeUpdate, user=Depends(wajib_login), db: AsyncSession = Depends(get_db)):
-    """Ganti model detektor.
+    """Ganti model deteksi. Hanya model yang sudah dimuat dan didukung yang bisa dipilih.
 
     State machine semua kamera direset setelah pergantian. Timer yang sudah
     separuh terkumpul di bawah satu model lalu dinilai model lain tidak bermakna,
     dan alarm yang lahir darinya tidak bisa dipertanggungjawabkan ke model mana
     pun.
 
-    Model mode baru dimuat malas pada frame pertama, jadi permintaan ini kembali
-    seketika; jeda pemuatan terasa sekali pada stream, lalu normal lagi.
+    Semua model sudah dimuat saat backend menyala, jadi permintaan ini kembali seketika.
+    Nilai lama "pose" dan "bbox" tetap diterima.
     """
     from app.runtime.registry import registry
 
-    if payload.detection_mode not in inference_service.MODE_IDS:
+    model = inference_service.id_model(payload.detection_mode)
+    pilihan = {m["id"]: m for m in inference_service.daftar_model()}
+    if pilihan.get(model, {}).get("status") != "siap":
+        siap = [i for i, m in pilihan.items() if m["status"] == "siap"]
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Mode '{payload.detection_mode}' tidak dikenal. "
-                   f"Pilihan: {', '.join(sorted(inference_service.MODE_IDS))}.",
+            detail=(pilihan[model]["reason"] if model in pilihan else f"Model '{model}' tidak ada di folder bobot.")
+                   + f" Yang bisa dipilih: {', '.join(siap) or 'belum ada'}.",
         )
 
-    lama = inference_service.mode_aktif()
-    inference_service.set_mode(payload.detection_mode)
-    await SettingRepository(db).simpan(KUNCI_MODE, payload.detection_mode)
+    lama = inference_service.model_aktif()
+    inference_service.set_model(model)
+    await SettingRepository(db).simpan(KUNCI_MODE, model)
 
     for fsm in registry.state_machines.values():
         fsm.reset()
 
     log.info(
-        f"🔀 Mode deteksi jadi '{payload.detection_mode}' "
+        f"🔀 Model deteksi jadi '{model}' "
         f"({len(registry.state_machines)} state machine direset)"
     )
-    await _catat(db, user.display_name, KUNCI_MODE, lama, payload.detection_mode)
+    await _catat(db, user.display_name, KUNCI_MODE, lama, model)
     return await _jawaban(db)
 
 
@@ -239,8 +244,12 @@ async def riwayat_perubahan(limit: int = Query(20, ge=1, le=200), _tim=Depends(w
     baris = (await db.execute(
         select(LogPengaturan).order_by(LogPengaturan.waktu.desc(), LogPengaturan.id.desc()).limit(limit)
     )).scalars().all()
+    def nilai(b, v):
+        # Model ditulis dengan namanya, termasuk "pose"/"bbox" lama dan berkas yang sudah tidak ada.
+        return inference_service.label_model(v) if b.kunci == KUNCI_MODE else v
+
     return [PerubahanPengaturan(waktu=b.waktu, oleh=b.oleh, kunci=b.kunci, label=LABEL_KUNCI.get(b.kunci, b.kunci),
-                                nilai_lama=b.nilai_lama, nilai_baru=b.nilai_baru) for b in baris]
+                                nilai_lama=nilai(b, b.nilai_lama), nilai_baru=nilai(b, b.nilai_baru)) for b in baris]
 
 
 @router.get("/pratinjau-ambang", response_model=PratinjauAmbang)

@@ -1,19 +1,23 @@
 """
 test_detection_mode.py
 ======================
-Uji untuk pemilihan model detektor (bbox / pose) dari halaman Pengaturan:
-kinematika pose, arti confidence di mode pose, penyimpanan pilihan ke database,
-dan efek pergantian mode terhadap state machine yang sedang berjalan.
+Uji untuk pemilihan model deteksi dari halaman Pengaturan: model dari folder bobot,
+jenisnya yang dikenali dari isi berkas, tanpa model pengganti, kinematika pose, arti
+confidence di Kerangka tubuh, penyimpanan pilihan ke database, dan efek pergantian
+model terhadap state machine yang sedang berjalan.
 
 Tidak memuat model YOLO sungguhan dan tidak membuka kamera, jadi bisa dijalankan
 di mana saja.
 """
 
+import sys
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
 import pytest_asyncio
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -23,12 +27,30 @@ from app.db.repository import SettingRepository
 from app.models.schemas import ModeUpdate, PostureClass, ThresholdUpdate
 from app.services import inference_service
 from app.services.inference_service import (
-    MODE_BBOX,
-    MODE_POSE,
+    JENIS_BBOX,
+    JENIS_POSE,
+    ModelTidakSiap,
     _postur_dari_pose,
     calculate_spine_angle,
 )
 from app.services.state_machine import FallState, FallStateMachine, Observation
+
+
+class Tiruan:
+    """Tiruan objek YOLO. Jenisnya dibaca dari task, names, dan kpt_shape, seperti aslinya."""
+
+    def __init__(self, task="detect", names=None, kpt=None, hasil=None):
+        self.task = task
+        self.names = names if names is not None else {0: "normal", 1: "transitional", 2: "lying_on_ground"}
+        self.model = types.SimpleNamespace(kpt_shape=kpt)
+        self.hasil = hasil or []
+
+    def __call__(self, *a, **k):
+        return self.hasil
+
+
+POSE = {"task": "pose", "names": {0: "person"}, "kpt": [17, 3]}
+COCO = {"names": {i: f"kelas{i}" for i in range(80)}}
 
 
 def kpts(bahu_xy, pinggul_xy, conf=0.9) -> np.ndarray:
@@ -101,25 +123,112 @@ def test_mutu_diambil_dari_sendi_terlemah():
     assert mutu == pytest.approx(0.30)
 
 
-# ---- Pemilihan mode ----------------------------------------
+# ---- Pemilihan model ---------------------------------------
 
-def test_mode_tidak_dikenal_ditolak():
-    with pytest.raises(ValueError):
-        inference_service.set_mode("segmentation")
-
-
-def test_ganti_mode_tidak_memuat_model_apa_pun():
-    """set_mode hanya menandai pilihan; modelnya dimuat malas saat frame pertama,
-    supaya permintaan dari dashboard tidak menggantung menunggu berkas .pt."""
+def test_memilih_model_tidak_memuat_apa_pun():
+    """set_model hanya menandai pilihan, supaya permintaan dari dashboard tidak menggantung
+    menunggu berkas .pt. Semua model sudah dimuat di latar saat backend menyala."""
     inference_service.unload_model()
     try:
-        inference_service.set_mode(MODE_BBOX)
-        assert inference_service.mode_aktif() == MODE_BBOX
-        inference_service.set_mode(MODE_POSE)
-        assert inference_service.mode_aktif() == MODE_POSE
+        inference_service.set_model("best.pt")
+        assert inference_service.model_aktif() == "best.pt"
+        inference_service.set_model("yolo11m-pose.pt")
+        assert inference_service.model_aktif() == "yolo11m-pose.pt"
         assert inference_service._models == {}, "tidak ada model yang boleh dimuat"
     finally:
         inference_service.unload_model()
+
+
+def test_jenis_model_dikenali_dari_isinya():
+    kenali = inference_service._kenali
+    assert kenali(Tiruan(**POSE))[0] == JENIS_POSE
+    # Kelas Kotak tubuh dipetakan lewat namanya, bukan urutannya.
+    jenis, peta, _ = kenali(Tiruan(names={0: "lying_on_ground", 1: "normal", 2: "transitional"}))
+    assert jenis == JENIS_BBOX and peta[0] == PostureClass.LYING_ON_GROUND
+    for lain in (Tiruan(**COCO), Tiruan(task="pose", names={0: "person"}, kpt=[21, 3]), Tiruan(task="segment")):
+        jenis, _, alasan = kenali(lain)
+        assert jenis is None and alasan, "jenis lain tampil tetapi tidak bisa dipilih, dengan alasan"
+
+
+@pytest.fixture
+def folder_bobot(monkeypatch, tmp_path):
+    """Folder bobot sementara. ultralytics diganti tiruan yang mencatat berkas yang dimuat,
+    jadi tidak ada unduhan sungguhan."""
+    from app.core.config import get_settings
+
+    s = get_settings()
+    monkeypatch.setattr(s, "MODEL_DIR", str(tmp_path))
+    monkeypatch.setattr(s, "POSE_MODEL_PATH", str(tmp_path / "yolo11m-pose.pt"))
+    monkeypatch.setattr(s, "MODEL_PATH", str(tmp_path / "best.pt"))
+    monkeypatch.setattr(s, "DETECTION_MODE", "pose")
+    dimuat: list[Path] = []
+
+    def yolo(path):
+        dimuat.append(Path(path))
+        nama = Path(path).name
+        return Tiruan(**POSE) if "pose" in nama else Tiruan(**COCO) if nama == "coco.pt" else Tiruan()
+
+    modul = types.ModuleType("ultralytics")
+    modul.YOLO = yolo
+    monkeypatch.setitem(sys.modules, "ultralytics", modul)
+    inference_service.unload_model()
+    yield tmp_path, dimuat
+    inference_service.unload_model()
+
+
+def test_semua_berkas_di_folder_tampil_dan_jenis_lain_tidak_bisa_dipilih(folder_bobot):
+    folder, dimuat = folder_bobot
+    for nama in ("best.pt", "yolo11n-pose-raja-exp0017.pt", "coco.pt"):
+        (folder / nama).write_bytes(b"bobot tiruan")
+
+    inference_service.muat_semua()
+    pilihan = {m["id"]: m for m in inference_service.daftar_model()}
+
+    assert list(pilihan) == ["yolo11m-pose.pt", "yolo11n-pose-raja-exp0017.pt", "best.pt", "coco.pt"]
+    assert [pilihan[i]["label"] for i in list(pilihan)[:3]] == [
+        "Kerangka tubuh · YOLO11m-pose", "Kerangka tubuh · EXP-0017", "Kotak tubuh · EXP-006"]
+    assert pilihan["yolo11m-pose.pt"]["recommended"] and not pilihan["best.pt"]["recommended"]
+    assert all(pilihan[i]["status"] == "siap" for i in list(pilihan)[:3])
+    assert pilihan["coco.pt"]["status"] == "galat" and "80 kelas" in pilihan["coco.pt"]["reason"]
+    # Model terpilih dimuat lebih dulu. Yang belum ada diunduh ke folder bobot, bukan ke
+    # working directory.
+    assert dimuat[0] == folder / "yolo11m-pose.pt"
+
+
+def test_model_terpilih_yang_hilang_menghentikan_deteksi_tanpa_pengganti(folder_bobot, monkeypatch):
+    """Dulu Kotak tubuh tanpa best.pt diam-diam memakai yolo11n.pt COCO (ponsel = jatuh)."""
+    import asyncio
+
+    from app.api.cameras import simulasi_jatuh
+    from app.runtime.registry import registry
+
+    _, dimuat = folder_bobot
+    inference_service.set_model("bbox")             # nilai tersimpan lama
+    assert inference_service.model_aktif() == "best.pt"
+
+    with pytest.raises(ModelTidakSiap) as e:
+        inference_service.run_inference(np.zeros((48, 64, 3), np.uint8))
+    assert str(e.value) == "Model tidak ditemukan" and "best.pt" in e.value.rinci
+    assert dimuat == [], "berkas yang hilang tidak boleh diunduh atau diganti model lain"
+    assert inference_service.model_aktif() == "best.pt", "tidak boleh pindah model diam-diam"
+    assert inference_service.masalah_aktif() == e.value.rinci
+
+    # Mode latihan ditolak dengan alasan yang sama, bukan berjalan tanpa deteksi.
+    monkeypatch.setitem(registry.cameras, "cam-uji", object())
+    with pytest.raises(HTTPException) as tolak:
+        asyncio.run(simulasi_jatuh("cam-uji"))
+    assert tolak.value.status_code == 409 and e.value.rinci in tolak.value.detail
+    assert "cam-uji" not in registry.simulasi_sampai
+
+
+def test_unduhan_yolo11m_pose_yang_gagal_tetap_gagal(folder_bobot, monkeypatch):
+    def tanpa_internet(path):
+        raise ConnectionError("tanpa internet")
+
+    monkeypatch.setattr(sys.modules["ultralytics"], "YOLO", tanpa_internet)
+    with pytest.raises(ModelTidakSiap) as e:
+        inference_service.run_inference(np.zeros((48, 64, 3), np.uint8))
+    assert "gagal diunduh" in e.value.rinci
 
 
 # ---- Penyimpanan ke database -------------------------------
@@ -142,27 +251,55 @@ async def test_pengaturan_tersimpan_dan_terbaca_ulang(sesi: AsyncSession):
     repo = SettingRepository(sesi)
     assert await repo.ambil("detection_mode") is None
 
-    await repo.simpan("detection_mode", MODE_BBOX)
-    assert await repo.ambil("detection_mode") == MODE_BBOX
+    await repo.simpan("detection_mode", "best.pt")
+    assert await repo.ambil("detection_mode") == "best.pt"
 
     # Menyimpan ulang kunci yang sama menimpa, bukan menambah baris.
-    await repo.simpan("detection_mode", MODE_POSE)
-    assert await repo.ambil("detection_mode") == MODE_POSE
-    assert await repo.semua() == {"detection_mode": MODE_POSE}
+    await repo.simpan("detection_mode", "yolo11m-pose.pt")
+    assert await repo.ambil("detection_mode") == "yolo11m-pose.pt"
+    assert await repo.semua() == {"detection_mode": "yolo11m-pose.pt"}
 
 
 @pytest.mark.asyncio
-async def test_mode_bertahan_setelah_restart(sesi: AsyncSession):
+async def test_model_bertahan_setelah_restart(sesi: AsyncSession):
     """Inilah alasan pilihannya disimpan di database, bukan hanya di memori:
     tanpa ini, satu kali restart mengembalikannya ke bawaan tanpa pemberitahuan."""
-    await SettingRepository(sesi).simpan("detection_mode", MODE_BBOX)
+    await SettingRepository(sesi).simpan("detection_mode", "yolo11n-pose-raja-exp0017.pt")
 
     inference_service.unload_model()        # tiru proses yang baru mulai
     try:
         await api_settings.muat_dari_db(sesi)
-        assert inference_service.mode_aktif() == MODE_BBOX
+        assert inference_service.model_aktif() == "yolo11n-pose-raja-exp0017.pt"
     finally:
         inference_service.unload_model()
+
+
+@pytest.mark.asyncio
+async def test_pilihan_lama_pose_dan_bbox_menunjuk_berkasnya(sesi: AsyncSession):
+    """Database dari sebelum ada pemilih model menyimpan "pose" atau "bbox"."""
+    try:
+        for lama, berkas in (("bbox", "best.pt"), ("pose", "yolo11m-pose.pt")):
+            await SettingRepository(sesi).simpan("detection_mode", lama)
+            inference_service.unload_model()
+            await api_settings.muat_dari_db(sesi)
+            assert inference_service.model_aktif() == berkas
+            assert inference_service.label_model(lama) in ("Kotak tubuh (model custom)", "Kerangka tubuh (YOLO11-Pose)")
+    finally:
+        inference_service.unload_model()
+
+
+@pytest.mark.asyncio
+async def test_model_yang_tidak_siap_tidak_bisa_dipilih(folder_bobot, sesi: AsyncSession):
+    folder, _ = folder_bobot
+    (folder / "coco.pt").write_bytes(b"bobot tiruan")
+    inference_service.muat_semua()
+
+    for nilai in ("coco.pt", "tidak-ada.pt", "../luar.pt"):
+        with pytest.raises(HTTPException) as e:
+            await api_settings.update_mode(ModeUpdate(detection_mode=nilai), user=PENGELOLA, db=sesi)
+        assert e.value.status_code == 400
+    assert inference_service.model_aktif() == "yolo11m-pose.pt"
+    assert await SettingRepository(sesi).ambil("detection_mode") is None
 
 
 @pytest.mark.asyncio
@@ -181,7 +318,7 @@ async def test_threshold_bertahan_setelah_restart(sesi: AsyncSession):
 # ---- Efek ke state machine yang sedang berjalan ------------
 
 @pytest.mark.asyncio
-async def test_ganti_mode_mereset_timer_yang_sedang_berjalan(sesi: AsyncSession):
+async def test_ganti_model_mereset_timer_yang_sedang_berjalan(sesi: AsyncSession):
     """Timer yang separuh terkumpul di bawah satu model lalu dinilai model lain
     tidak bermakna -- dan alarm yang lahir darinya tidak bisa dipertanggung-
     jawabkan ke model mana pun."""
@@ -194,8 +331,10 @@ async def test_ganti_mode_mereset_timer_yang_sedang_berjalan(sesi: AsyncSession)
     assert fsm.state == FallState.POSSIBLE_FALL
 
     registry.state_machines["cam-uji"] = fsm
+    inference_service.unload_model()
+    inference_service.pasang_model("best.pt", Tiruan())
     try:
-        await api_settings.update_mode(ModeUpdate(detection_mode=MODE_BBOX), user=PENGELOLA, db=sesi)
+        await api_settings.update_mode(ModeUpdate(detection_mode="best.pt"), user=PENGELOLA, db=sesi)
         assert fsm.state == FallState.MONITORING
         assert fsm.fall_duration == 0.0
     finally:
@@ -281,13 +420,9 @@ def test_kotak_sampah_dibuang_sebelum_menentukan_keputusan(monkeypatch):
         xyxy = [Tensor(b) for _, _, b in data]
         def __len__(self): return len(data)
 
-    class Model:
-        def __call__(self, *a, **k):
-            return [types.SimpleNamespace(boxes=Boxes())]
-
     inference_service.unload_model()
-    inference_service._models[MODE_BBOX] = Model()
-    inference_service.set_mode(MODE_BBOX)
+    inference_service.pasang_model("best.pt", Tiruan(hasil=[types.SimpleNamespace(boxes=Boxes())]))
+    inference_service.set_model("best.pt")
     try:
         hasil = inference_service.run_inference(np.zeros((480, 640, 3), np.uint8))
         assert len(hasil) == 1
@@ -319,13 +454,9 @@ def test_mode_pose_membuang_kotak_tanpa_sendi_terbaca():
         xyxy = [Tensor([100, 50, 300, 450]), Tensor([350, 200, 550, 450])]
         def __len__(self): return 2
 
-    class Model:
-        def __call__(self, *a, **k):
-            return [types.SimpleNamespace(boxes=Boxes(), keypoints=Kp())]
-
     inference_service.unload_model()
-    inference_service._models[MODE_POSE] = Model()
-    inference_service.set_mode(MODE_POSE)
+    inference_service.pasang_model("yolo11m-pose.pt", Tiruan(**POSE, hasil=[types.SimpleNamespace(boxes=Boxes(), keypoints=Kp())]))
+    inference_service.set_model("yolo11m-pose.pt")
     try:
         hasil = inference_service.run_inference(np.zeros((480, 640, 3), np.uint8))
         assert len(hasil) == 1
@@ -402,13 +533,9 @@ def test_berbaring_dengan_sendi_kabur_tetap_dilaporkan_yakin():
         xyxy = [Tensor([50, 300, 550, 400])]    # melebar: rasio 5
         def __len__(self): return 1
 
-    class Model:
-        def __call__(self, *a, **kw):
-            return [types.SimpleNamespace(boxes=Boxes(), keypoints=Kp())]
-
     inference_service.unload_model()
-    inference_service._models[MODE_POSE] = Model()
-    inference_service.set_mode(MODE_POSE)
+    inference_service.pasang_model("yolo11m-pose.pt", Tiruan(**POSE, hasil=[types.SimpleNamespace(boxes=Boxes(), keypoints=Kp())]))
+    inference_service.set_model("yolo11m-pose.pt")
     try:
         (hasil,) = inference_service.run_inference(np.zeros((480, 640, 3), np.uint8))
         assert hasil.posture == PostureClass.LYING_ON_GROUND

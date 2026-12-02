@@ -20,6 +20,9 @@ import StatusKamera from './StatusKamera';
 
 const LEBAR_KIRIM = 640;
 const ULANG_BUNYI_MS = 4000;
+// Sesudah server menolak gambar, gambar berikutnya dikirim lebih jarang, supaya pulih
+// sendiri bila masalahnya selesai (misalnya model lain dipilih) tanpa membanjiri server.
+const ULANG_GALAT_MS = 3000;
 const SENDI_MIN_CONF = 0.3;
 // Sama dengan overlay.py: hijau tegak, oranye transisi, merah berbaring, abu-abu ragu.
 const WARNA = { normal: '#50c850', transitional: '#ffa500', lying_on_ground: '#e63c3c' };
@@ -108,6 +111,7 @@ export default function KameraSaya() {
     const sesiRef = useRef({ ws: null, stream: null, timer: null, menunggu: false, interval: 200 });
     const [tahap, setTahap] = useState('meminta');
     const [hasil, setHasil] = useState(null);
+    const [galat, setGalat] = useState(null);        // alasan singkat bila server menolak gambar
     const [alarm, setAlarm] = useState(null);        // { durasi, sejak }
     const [telegram, setTelegram] = useState({ tautan: null, status: null, nama: '' });
     const [hadap, setHadap] = useState('user');
@@ -158,6 +162,7 @@ export default function KameraSaya() {
     const mulai = useCallback(async (arah) => {
         hentikan();
         setHasil(null);
+        setGalat(null);
         if (!navigator.mediaDevices?.getUserMedia) {
             setTahap('tidak-aman');
             return;
@@ -202,6 +207,7 @@ export default function KameraSaya() {
                 kirimRef.current?.();
             } else if (event === 'hasil') {
                 s.menunggu = false;
+                setGalat(null);
                 setHasil(data);
                 if (kanvasRef.current && videoRef.current) gambarHasil(kanvasRef.current, videoRef.current, data.deteksi);
                 const sisa = Math.max(0, s.interval - (performance.now() - (s.dikirim || 0)));
@@ -212,6 +218,8 @@ export default function KameraSaya() {
                 setTelegram((t) => ({ ...t, status: data.status, nama: data.nama ?? t.nama }));
             } else if (event === 'galat') {
                 s.menunggu = false;
+                setGalat(data.pesan || 'Deteksi berhenti');
+                s.timer = setTimeout(() => kirimRef.current?.(), ULANG_GALAT_MS);
             } else if (event === 'penuh') {
                 setTahap(data.maks ? 'penuh' : 'mati');
             }
@@ -255,10 +263,10 @@ export default function KameraSaya() {
     };
 
     const berjalan = tahap === 'berjalan';
-    const status = berjalan && hasil
+    const status = berjalan && (hasil || galat)
         ? bacaStatus({
-            aktif: true, state: hasil.fall_state, adaOrang: hasil.ada_orang,
-            durasi: hasil.fall_duration, ambang: hasil.ambang,
+            aktif: true, state: hasil?.fall_state, adaOrang: hasil?.ada_orang,
+            durasi: hasil?.fall_duration, ambang: hasil?.ambang, galat,
         })
         : bacaStatus({ aktif: false });
     const bingkai = alarm ? 'border-2 border-red-600'

@@ -117,7 +117,8 @@ async def muat_dari_db() -> None:
     Kalau tabel kamera masih kosong, satu kamera diisikan otomatis dari
     CAMERA_SOURCE di environment. Ini menjaga alur lama tetap bekerja: menjalankan
     run-backend.bat dengan CAMERA_SOURCE tetap langsung menghasilkan satu kamera,
-    tanpa harus mendaftarkannya lewat dashboard dulu.
+    tanpa harus mendaftarkannya lewat dashboard dulu. CAMERA_SOURCE kosong berarti
+    mulai tanpa kamera, misalnya di server tanpa webcam: kamera ditambah dari dashboard.
     """
     from app.db.database import get_session_factory
     from app.db.repository import CameraRepository
@@ -129,7 +130,9 @@ async def muat_dari_db() -> None:
         repo = CameraRepository(session)
         records = list(await repo.list_cameras())
 
-        if not records:
+        if not records and not settings.CAMERA_SOURCE.strip():
+            log.info("Tabel kamera kosong dan CAMERA_SOURCE kosong: mulai tanpa kamera")
+        elif not records:
             bawaan = CameraCreate(
                 name="Kamera Utama",
                 source=settings.CAMERA_SOURCE,
