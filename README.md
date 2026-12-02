@@ -48,11 +48,17 @@ dan bisa memberi alarm palsu, jadi tidak menggantikan pengawasan perawat.
 ## Coba langsung
 
 Dashboard daring berjalan di Hugging Face Space, dengan kode dari cabang `main` repo ini:
-**[huggingface.co/spaces/YonoBengkel/fall-detect](https://huggingface.co/spaces/YonoBengkel/fall-detect)**.
+**[yonobengkel-fall-detect.hf.space](https://yonobengkel-fall-detect.hf.space)**.
 Akunnya tidak dipublikasikan; penguji mendapatkannya bersama petunjuk di folder pengumpulan.
 
-Space gratis di Hugging Face tidur bila tidak dikunjungi selama 48 jam. Membukanya menyalakannya
-lagi; tunggu sampai halaman masuk tampil.
+Masuklah lewat alamat itu, bukan lewat halaman Space di huggingface.co. Halaman itu memuat
+dashboard di dalam bingkai situs lain, dan browser tidak menyimpan cookie login di sana, sehingga
+Anda langsung keluar lagi setelah masuk.
+
+Space gratis di Hugging Face tidur bila tidak dikunjungi selama 48 jam, dan menyala lagi saat
+dikunjungi. Bila alamat di atas belum terbuka, buka
+[halaman Space-nya](https://huggingface.co/spaces/YonoBengkel/fall-detect), tunggu sampai
+aplikasinya tampil, lalu kembali ke alamat di atas untuk masuk.
 
 ## Menjalankan
 
