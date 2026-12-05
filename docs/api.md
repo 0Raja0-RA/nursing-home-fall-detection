@@ -184,9 +184,9 @@ sudah tidak ada. Waktu disimpan UTC tanpa zona.
 | GET | `/api/cameras/{id}` | Satu kamera |
 | PATCH | `/api/cameras/{id}` | Ubah `name`, `source`, `rotate`, `enabled`, `denah_baris`/`denah_kolom` (1-8, `0` mengeluarkan dari denah), `privasi` (`utuh`, `buram`, `kerangka`); kamera dinyalakan ulang bila perlu, `privasi` berlaku seketika |
 | DELETE | `/api/cameras/{id}` | Matikan dan hapus kamera. Nomornya tidak dipakai lagi |
-| GET | `/api/cameras/{id}/stream` | Video MJPEG dengan kotak deteksi, dalam tampilan privasi kamera. `?asli=true` memakai video asli selama sedang dibuka; pengunjung `403` |
+| GET | `/api/cameras/{id}/stream` | Video MJPEG dengan kotak deteksi, dalam tampilan privasi kamera. `?asli=true` memakai video asli selama sedang dibuka; pengunjung `403`. Dashboard tidak lagi memakainya: lewat proxy, gambar yang belum terunduh mengantre di sambungan ini sehingga video makin tertinggal. Dashboard memakai `snapshot?setelah=` |
 | POST | `/api/cameras/{id}/buka-asli` | Video asli kamera berprivasi selama 15 detik, hanya saat ada alarm yang belum ditangani di ruang itu (`409` bila tidak). Akun tim saja; setiap pembukaan dicatat di `akses_video`. Waktu habisnya di `asli_sampai` |
-| GET | `/api/cameras/{id}/snapshot` | Satu gambar terakhir (JPEG), untuk gambar mini |
+| GET | `/api/cameras/{id}/snapshot` | Satu gambar terakhir (JPEG), dalam tampilan privasi kamera. Tanpa parameter: gambar mini, `404` bila belum ada. `?setelah=<nomor>`: video dashboard, diminta satu per satu. Jawaban ditahan sampai ada gambar dengan nomor lain (header `X-Nomor-Gambar`), paling lama 2 detik, lalu `204`. Kamera tidak ada: `404`. `?asli=true` seperti stream; pengunjung `403` |
 | GET | `/api/cameras/devices` | Kamera yang terpasang di komputer ini (webcam, Iriun) |
 | POST | `/api/cameras/scan` | Pindai subnet lokal untuk mencari kamera IP |
 | POST | `/api/cameras/tes` | Tes alamat sebelum disimpan. Body `{"source", "rotate"}`. Selalu `200`: `{ok, pesan, lebar, tinggi, fps, detik_gambar_pertama, gambar}` dengan `gambar` pratinjau JPEG base64 (lebar paling besar 480 px). Alamat yang sudah dipakai kamera lain tidak dibuka |

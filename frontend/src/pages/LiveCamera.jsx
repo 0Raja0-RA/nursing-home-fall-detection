@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, FlaskConical, TestTube } from 'lucide-react';
 
@@ -6,9 +6,13 @@ import { api, bacaGalat, PESAN_TERPUTUS } from '../api';
 import { API_BASE } from '../config';
 import { useLive } from '../context/LiveContext';
 import { usePengaturan } from '../hooks/usePengaturan';
+import GambarLangsung from '../components/GambarLangsung';
 import StatusKamera from '../components/StatusKamera';
 import { bacaStatus, mmss } from '../statusKamera';
 import { msDari, useJam } from '../waktu';
+
+const PESAN_VIDEO = 'Video tidak dapat dimuat. Periksa kamera ini di Daftar Kamera. Bila semua kamera gagal, '
+    + 'periksa apakah server FallDetect berjalan.';
 
 // Halaman ini menampilkan satu kamera untuk diuji dari dekat. Kameranya dipilih
 // lewat dropdown di kanan atas. Status, postur, dan hitungan durasinya datang dari
@@ -62,23 +66,6 @@ export default function LiveCamera() {
     const live = cameraData?.[kameraId];
     const kamera = daftarKamera.find((c) => c.camera_id === kameraId);
     const aktif = (kamera?.is_active ?? false) && (live?.is_active ?? true);
-
-    // MJPEG adalah respons HTTP yang tidak pernah selesai. Kalau elemen <img>-nya
-    // dibuang tanpa mengosongkan src lebih dulu, browser menahan koneksi itu tetap
-    // terbuka, dan setelah beberapa kali berpindah halaman batas koneksi per host
-    // habis sehingga dashboard terlihat membeku. Kamera yang terputus tidak diminta
-    // videonya: jawabannya 404 dan gambar rusak menimpa lencana status.
-    const imgRef = useRef(null);
-    useEffect(() => {
-        const el = imgRef.current;
-        if (!el || !kameraId || !aktif) return;
-        // src dipasang di sini, bukan lewat atribut JSX. React.StrictMode menjalankan
-        // efek dua kali di mode dev (pasang -> bersihkan -> pasang lagi); kalau src
-        // ditulis di JSX, pembersihan pertama membatalkan permintaan dan React tidak
-        // pernah memasangnya kembali karena prop-nya dianggap tidak berubah.
-        el.src = `${API_BASE}/api/cameras/${kameraId}/stream`;
-        return () => { el.src = ''; };
-    }, [kameraId, aktif]);
 
     // Memutar tampilan 90 derajat setiap kali ditekan. Ini hanya memutar gambar di layar;
     // rotasi yang dipakai model diatur per kamera di halaman Daftar Kamera.
@@ -205,11 +192,14 @@ export default function LiveCamera() {
             {/* permukaan-gelap: lencana status di atas video memakai warna tema gelap di kedua tema. */}
             <div className="permukaan-gelap relative bg-slate-950 rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl aspect-video flex items-center justify-center">
                 {aktif ? (
-                    <img
-                        ref={imgRef}
+                    <GambarLangsung
+                        src={`${API_BASE}/api/cameras/${kameraId}/snapshot`}
+                        kunci={kameraId}
                         alt={`Video ${kamera?.name || ''}`}
-                        onLoad={() => setErrorMsg('')}
-                        onError={() => setErrorMsg('Video tidak dapat dimuat. Periksa kamera ini di Daftar Kamera. Bila semua kamera gagal, periksa apakah server FallDetect berjalan.')}
+                        // Hanya pesan video yang dihapus saat gambar tampil lagi; pesan galat
+                        // latihan di kotak yang sama dibiarkan.
+                        onMuat={() => setErrorMsg((m) => (m === PESAN_VIDEO ? '' : m))}
+                        onGagal={() => setErrorMsg(PESAN_VIDEO)}
                         style={{ transform: `rotate(${rotasi}deg)` }}
                         className="w-full h-full object-contain transition-transform motion-reduce:transition-none"
                     />

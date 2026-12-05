@@ -5,7 +5,7 @@ import { api } from '../api';
 import { API_BASE } from '../config';
 import { useLive } from '../context/LiveContext';
 import StatusKamera from '../components/StatusKamera';
-import StreamImg from '../components/StreamImg';
+import GambarLangsung from '../components/GambarLangsung';
 import logoKecil from '../assets/logo-falldetect-kecil.svg';
 import { bacaStatus, jamDari, mmss } from '../statusKamera';
 import { durasiTeks, msDari, useJam } from '../waktu';
@@ -198,7 +198,7 @@ export default function LayarDinding() {
                                     {k.sisaJeda > 0 ? (
                                         <span className="flex items-center gap-2"><Clock className="w-5 h-5 shrink-0" aria-hidden="true" /> Mode perawatan · {mmss(k.sisaJeda)} lagi</span>
                                     ) : k.aktif ? (
-                                        <StreamImg src={`${API_BASE}${cam.stream_url}`} alt={`Video ${cam.name}`} kunci={cam.camera_id} />
+                                        <GambarLangsung src={`${API_BASE}/api/cameras/${cam.camera_id}/snapshot`} alt={`Video ${cam.name}`} kunci={cam.camera_id} />
                                     ) : (
                                         <span className="px-4 flex items-center gap-2 min-w-0 max-w-full text-center wrap-anywhere">
                                             <VideoOff className="w-5 h-5 shrink-0" aria-hidden="true" />

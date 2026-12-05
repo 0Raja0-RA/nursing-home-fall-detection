@@ -11,7 +11,7 @@ import MenuKecil from '../components/MenuKecil';
 import { aktifkanSuara, bunyikan, useStatusSuara } from '../hooks/useAlarmSound';
 import { usePengaturan } from '../hooks/usePengaturan';
 import StatusKamera from '../components/StatusKamera';
-import StreamImg from '../components/StreamImg';
+import GambarLangsung from '../components/GambarLangsung';
 import { bacaStatus, jamDari, mmss } from '../statusKamera';
 import { msDari, useJam } from '../waktu';
 
@@ -616,8 +616,8 @@ export default function SimulationDashboard() {
                                         )}
                                     </div>
                                 ) : aktif ? (
-                                    <StreamImg
-                                        src={`${API_BASE}${cam.stream_url}${detikAsli ? '?asli=true' : ''}`}
+                                    <GambarLangsung
+                                        src={`${API_BASE}/api/cameras/${cam.camera_id}/snapshot${detikAsli ? '?asli=true' : ''}`}
                                         alt={`Video ${cam.name}`}
                                         kunci={cam.camera_id}
                                         onUkuran={catatRasio}

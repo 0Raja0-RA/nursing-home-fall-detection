@@ -18,7 +18,8 @@ Endpoints:
     POST   /api/cameras/{id}/uji      — Mode uji: kejadian dicatat sebagai latihan
     DELETE /api/cameras/{id}/uji      — Akhiri Mode uji
     DELETE /api/cameras/{id}/jeda     — Hentikan Mode perawatan lebih awal
-    GET    /api/cameras/{id}/snapshot — Satu gambar terakhir (JPEG), untuk gambar mini
+    GET    /api/cameras/{id}/snapshot — Satu gambar terakhir (JPEG): gambar mini, dan video
+                                        dashboard yang diminta satu per satu (?setelah=nomor)
     GET    /api/cameras/{id}/stream   — Video MJPEG dengan bounding box tergambar
 
 Daftar kamera disimpan di database, bukan environment variable, supaya alamat IP
@@ -437,19 +438,60 @@ async def akhiri_jeda(camera_id: str, user=Depends(wajib_login), db: AsyncSessio
     return _gabung(record)
 
 
-@router.get("/{camera_id}/snapshot")
-async def gambar_terakhir(camera_id: str):
-    """Satu gambar terakhir kamera ini (JPEG), untuk gambar mini di Daftar Kamera.
+TUNGGU_GAMBAR_DETIK = 2.0
 
-    Gambar diam, bukan stream: daftar kamera tidak perlu ikut membuka koneksi MJPEG
-    yang tidak pernah selesai, yang jumlahnya dibatasi browser per alamat.
+
+def _jpeg_sekarang(camera_id: str, asli: bool) -> tuple[int, bytes | None]:
+    """Nomor dan byte gambar terbaru, sama dengan yang dikirim stream MJPEG."""
+    jpeg = registry.latest_jpeg.get(camera_id)
+    # Video asli hanya selama masih dibuka; sesudahnya kembali ke tampilan privasi.
+    if asli and registry.asli_sampai.get(camera_id, 0.0) > time.monotonic():
+        jpeg = registry.latest_jpeg_asli.get(camera_id) or jpeg
+    return registry.frame_seq.get(camera_id, 0), jpeg
+
+
+@router.get("/{camera_id}/snapshot")
+async def gambar_terakhir(camera_id: str, asli: bool = False, setelah: int | None = None,
+                          user=Depends(wajib_login), db: AsyncSession = Depends(get_db)):
+    """Satu gambar terakhir kamera ini (JPEG), untuk gambar mini di Daftar Kamera dan
+    video di dashboard.
+
+    Dashboard meminta gambar berikutnya hanya setelah gambar sebelumnya tampil, dengan
+    `setelah` = nomor gambar yang sudah dimilikinya (header `X-Nomor-Gambar`). Jawabannya
+    ditahan sampai ada gambar yang lebih baru, paling lama TUNGGU_GAMBAR_DETIK, lalu 204
+    bila tetap tidak ada. Dulu dashboard memakai stream MJPEG, tetapi lewat proxy
+    (Hugging Face Space) gambar yang belum terunduh mengantre di sambungan itu, sehingga
+    video makin lama makin tertinggal sementara lencana status lewat WebSocket tetap
+    seketika. Dengan meminta satu per satu, antrean tidak bisa terbentuk.
+
+    Tanpa `setelah`, gambar terakhir langsung dikirim (404 bila belum ada).
     """
     from fastapi import Response
 
-    jpeg = registry.latest_jpeg.get(camera_id)
-    if jpeg is None:
-        raise HTTPException(status_code=404, detail="Kamera ini belum mengirim gambar.")
-    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    if asli and user.role == "pengunjung":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Pengunjung hanya bisa melihat.")
+    if setelah is None:
+        jpeg = _jpeg_sekarang(camera_id, asli)[1]
+        if jpeg is None:
+            raise HTTPException(status_code=404, detail="Kamera ini belum mengirim gambar.")
+        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    if camera_id not in registry.cameras:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    # Lepas sambungan database sebelum menunggu. SQLite di sini tanpa WAL, jadi transaksi
+    # baca yang dibiarkan terbuka selama penantian menahan penulisan alert dan pengaturan.
+    await db.close()
+    batas = time.monotonic() + TUNGGU_GAMBAR_DETIK
+    while True:
+        nomor, jpeg = _jpeg_sekarang(camera_id, asli)
+        if jpeg is not None and nomor != setelah:
+            return Response(content=jpeg, media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store", "X-Nomor-Gambar": str(nomor)})
+        if camera_id not in registry.cameras:
+            raise HTTPException(status_code=404, detail="Camera not found")
+        if time.monotonic() >= batas:
+            return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
+        await asyncio.sleep(0.02)
 
 
 @router.get("/{camera_id}/stream")

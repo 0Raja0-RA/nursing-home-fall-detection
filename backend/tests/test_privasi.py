@@ -130,6 +130,46 @@ def test_video_asli_hanya_saat_alarm_dan_tercatat(api):
     assert c.get("/api/cameras/cam-01/stream", params={"asli": "true"}).status_code == 403
 
 
+def test_gambar_satu_per_satu_untuk_dashboard(api, monkeypatch):
+    """Dashboard meminta gambar dengan ?setelah=<nomor>: hanya gambar yang lebih baru dikirim,
+    jawaban ditahan sampai gambar itu ada, dan video asli tetap tertutup untuk pengunjung."""
+    import threading
+    import time
+
+    from app.api import cameras as api_cameras
+
+    monkeypatch.setattr(registry, "latest_jpeg", {"cam-01": b"privasi-7"})
+    monkeypatch.setattr(registry, "latest_jpeg_asli", {"cam-01": b"asli-7"})
+    monkeypatch.setattr(registry, "frame_seq", {"cam-01": 7})
+    monkeypatch.setattr(api_cameras, "TUNGGU_GAMBAR_DETIK", 0.2)
+    c = api.klien
+
+    r = c.get("/api/cameras/cam-01/snapshot", params={"setelah": -1})
+    assert (r.status_code, r.content, r.headers["X-Nomor-Gambar"]) == (200, b"privasi-7", "7")
+    assert c.get("/api/cameras/cam-01/snapshot", params={"setelah": 7}).status_code == 204, \
+        "gambar yang sama tidak dikirim ulang"
+
+    def gambar_baru():
+        registry.latest_jpeg["cam-01"] = b"privasi-8"
+        registry.frame_seq["cam-01"] = 8
+
+    monkeypatch.setattr(api_cameras, "TUNGGU_GAMBAR_DETIK", 2.0)
+    threading.Timer(0.2, gambar_baru).start()
+    mulai = time.monotonic()
+    r = c.get("/api/cameras/cam-01/snapshot", params={"setelah": 7})
+    assert (r.status_code, r.content, r.headers["X-Nomor-Gambar"]) == (200, b"privasi-8", "8")
+    assert time.monotonic() - mulai < 1.5, "gambar baru dikirim begitu ada, tanpa menunggu batas"
+
+    assert c.get("/api/cameras/cam-09/snapshot", params={"setelah": -1}).status_code == 404
+    assert c.get("/api/cameras/cam-01/snapshot").content == b"privasi-8", "tanpa setelah: gambar mini"
+
+    registry.asli_sampai["cam-01"] = time.monotonic() + 15
+    registry.latest_jpeg_asli["cam-01"] = b"asli-8"
+    assert c.get("/api/cameras/cam-01/snapshot", params={"setelah": -1, "asli": "true"}).content == b"asli-8"
+    api.masuk["akun"] = types.SimpleNamespace(display_name="Pengunjung", role="pengunjung")
+    assert c.get("/api/cameras/cam-01/snapshot", params={"setelah": -1, "asli": "true"}).status_code == 403
+
+
 def test_ubah_privasi_berlaku_tanpa_menyalakan_ulang(api):
     r = api.klien.patch("/api/cameras/cam-01", json={"privasi": "kerangka"})
     assert r.status_code == 200 and r.json()["privasi"] == "kerangka"
