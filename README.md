@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="#coba-langsung">Coba langsung</a> ·
+  <a href="#tautan">Tautan</a> ·
   <a href="#menjalankan">Menjalankan</a> ·
   <a href="#fitur">Fitur</a> ·
   <a href="#cara-kerja">Cara kerja</a> ·
@@ -59,6 +60,15 @@ Space gratis di Hugging Face tidur bila tidak dikunjungi selama 48 jam, dan meny
 dikunjungi. Bila alamat di atas belum terbuka, buka
 [halaman Space-nya](https://huggingface.co/spaces/YonoBengkel/fall-detect), tunggu sampai
 aplikasinya tampil, lalu kembali ke alamat di atas untuk masuk.
+
+## Tautan
+
+| | |
+|---|---|
+| Kode sumber | [github.com/0Raja0-RA/nursing-home-fall-detection](https://github.com/0Raja0-RA/nursing-home-fall-detection), cabang `main` |
+| Aplikasi terdeploy | [yonobengkel-fall-detect.hf.space](https://yonobengkel-fall-detect.hf.space) |
+| Halaman Space | [huggingface.co/spaces/YonoBengkel/fall-detect](https://huggingface.co/spaces/YonoBengkel/fall-detect) |
+| Docker Hub | Tidak ada. Image dibangun dari `deployment/Dockerfile`; lihat [Docker](#docker). |
 
 ## Menjalankan
 
