@@ -401,3 +401,10 @@ def test_ganti_sandi_sendiri(klien):
     klien.post("/api/auth/logout")
     assert _masuk(klien).status_code == 401
     assert _masuk(klien, password="sandi-baru-99").status_code == 200
+
+
+def test_nomor_gambar_terbaca_dari_dev_server(klien):
+    """Dashboard dev server (port 5173) memanggil API di port lain. Header X-Nomor-Gambar
+    harus diumumkan lewat CORS, kalau tidak dashboard selalu meminta ?setelah=-1."""
+    r = klien.get("/api/health", headers={"Origin": "http://localhost:5173"})
+    assert "x-nomor-gambar" in r.headers.get("access-control-expose-headers", "").lower()

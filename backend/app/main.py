@@ -134,6 +134,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Nomor gambar video dashboard (GET /api/cameras/{id}/snapshot?setelah=). Tanpa ini,
+    # dashboard dev server (port lain) tidak bisa membacanya dan meminta gambar terus-menerus.
+    expose_headers=["X-Nomor-Gambar"],
 )
 
 # ---- Mount Routers -----------------------------------------
